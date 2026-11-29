@@ -3,7 +3,7 @@
  * и сколько из них в копилках. Подушка одной строкой, платежи, «Требует внимания»; капитал и счета — в «Подробнее».
  */
 import { monthlyCard } from './monthly';
-import { addDays, arrivedIncomes, buildSimInput, expensePart, cushionState, cushionStatus, spareSavings, spendGap, mulDiv, type Money, detectNewIncomes, flattenTree, lockedByDate, dataFreshness, type Overview } from '../../engine/index';
+import { addDays, arrivedIncomes, buildSimInput, expensePart, cushionState, cushionStatus, heroMode, spareSavings, spendGap, mulDiv, type Money, detectNewIncomes, flattenTree, lockedByDate, dataFreshness, type Overview } from '../../engine/index';
 import { h } from '../dom';
 import { pickBackup } from './import';
 import { act, getDemo, getState, today } from '../store';
@@ -130,14 +130,41 @@ function arrivedCard(): HTMLElement | null {
   );
 }
 
+/**
+ * Главная цифра зависит от состояния (решение владельца 29.11; находка 4 аудита 11).
+ *
+ * Было: всегда «сколько свободно до ближайшего дохода». На краях окна это ломалось в обе стороны. Берик с дырой
+ * 110 тыс ₸ в месяц за три дня до дохода видел «не хватает 1 205 ₸» — число честное, но оно говорит о трёх днях,
+ * а не о его жизни. Олжас с 9,48 млн за день до зарплаты видел «свободно 79 тыс ₸ · ≈ 79 тыс ₸ в день»: деление
+ * на один день превращало остаток карты в «дневной бюджет».
+ *
+ * Стало: при месячном минусе наверху стоит сам минус («не хватает ≈ 110 тыс ₸ в месяц» — то же число и те же слова,
+ * что в «Плане»), а окно до дохода уходит в подстроку. Без минуса — прежнее «свободно до дохода», но при окне в
+ * пару дней вместо «в день» говорим, что доход уже завтра: делить остаток на один день бессмысленно.
+ *
+ * Чего здесь намеренно нет: растягивания окна до следующего дохода. Окно задаёт не только эту цифру, но и резерв под
+ * платежи, и «обычные траты до дохода» (D174), а доходы внутрь окна движок не добавляет — растянуть окно значило бы
+ * переписать `canSpend`. Это уже правка модели, а не подписи.
+ */
 export function heroBlock(o: Overview): HTMLElement {
   const sp = o.spend;
+  const till = o.nextIncome.source === 'schedule' ? `до ${fmtDay(o.nextIncome.date)}` : 'на 30 дней';
+  const v = positionNow();
+  const mode = heroMode(o, v.status === 'ok' ? v.runway : null);
+  if (mode.kind === 'deficit') {
+    const near =
+      sp.canSpend < 0
+        ? `${till} не хватает ${fmtShort((-sp.canSpend) as never)} на платежи и обычные траты`
+        : `на счетах ${till} свободно ${fmtShort(sp.canSpend)}`;
+    return hero(h('span', null, 'Не хватает в месяц', info('free')), `≈ ${fmtShort(mode.monthly)}`, h('span', null, near), {
+      extra: h('div', { class: 'stack tight' }, h('a', { class: 'link', href: '#/forecast~save-where' }, 'Что можно сделать ›'), h('a', { class: 'link', href: sheetHref('explain', 'overview') }, 'Как посчитано ›')),
+    });
+  }
   // К4 аудита UX: при нехватке «Можно тратить −1,96 млн» звучит абсурдно и пугает без выхода — говорим прямо и даём шаг
-  if (sp.canSpend < 0) {
-    const till = o.nextIncome.source === 'schedule' ? `до ${fmtDay(o.nextIncome.date)}` : 'на 30 дней';
+  if (mode.kind === 'transfer' || mode.kind === 'gap') {
     const gap = spendGap(sp);
     // деньги в копилках есть — прямо говорим, что делать (D182), а не только «не хватает»
-    if (gap?.covered) {
+    if (mode.kind === 'transfer' && gap) {
       return hero(h('span', null, `Перевести с копилки ${till}`, info('free')), fmtShort(gap.gap), h('span', null, `на счетах для трат не хватает на платежи и обычные траты; в копилках лежит ${fmtShort(gap.savings)}`), {
         extra: h('div', { class: 'stack tight' }, h('a', { class: 'link', href: sheetHref('explain', 'overview') }, 'Как посчитано ›')),
       });
@@ -148,7 +175,10 @@ export function heroBlock(o: Overview): HTMLElement {
   }
   const label = o.nextIncome.source === 'schedule' ? h('span', null, `Свободно до ${fmtDay(o.nextIncome.date)}`, info('free')) : h('span', null, 'Свободно на 30 дней', info('free'));
   // D193: одна строка. «После обычных трат» — смысл числа (С8: чтобы лимит не читался как «можно потратить всё»); «обычно уходит» — в «Как посчитано»
-  const subline = h('span', null, `после обычных трат · ≈ ${fmtShort(sp.perDay)} в день`);
+  // окно в пару дней: «≈ 79 тыс ₸ в день» — это не дневной бюджет, а весь остаток, делённый на один день
+  const subline = mode.soon
+    ? h('span', null, `после обычных трат · ${o.nextIncome.title ? `«${o.nextIncome.title}»` : 'доход'} ${sp.days <= 1 ? 'придёт завтра' : `придёт через ${sp.days} дн.`}`)
+    : h('span', null, `после обычных трат · ≈ ${fmtShort(sp.perDay)} в день`);
   const spare = spareSavings(o);
   // D219: у человека с крупными свободными копилками «свободно 3 562 ₸» без оговорки звучит абсурдно — число про карты до дохода, а копилки тоже его
   const spareLine = spare > 0 ? h('div', { class: 'subline' }, `ещё ${fmtShort(spare)} в копилках сверх подушки — ни за чем не закреплены`) : null;
