@@ -22,8 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # package-lock.json в репозитории нет: после `npm install --package-lock-only` и коммита файла заменить на `npm ci`
-      - run: npm install
+      # строго по package-lock.json: ставятся те версии, на которых всё уже собиралось
+      - run: npm ci
       # типы тестов пока не чистые (Money и number в tests/sanity, tests/support) — проверяем engine и app
       - run: npx tsc --noEmit -p tsconfig.local.json
       - run: npm test

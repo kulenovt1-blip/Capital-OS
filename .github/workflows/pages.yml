@@ -24,7 +24,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
+      # строго по package-lock.json: ставятся те версии, на которых всё уже собиралось
+      - run: npm ci
       - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v4
