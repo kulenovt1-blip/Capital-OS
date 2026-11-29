@@ -219,13 +219,26 @@ describe('потоки по месяцам и базовые расходы', ()
     expect(r.median).toBe(tenge(350));
   });
 
-  it('baselineMonthly: месяцы до начала данных не считаются нулями; пустой месяц внутри данных — ноль', () => {
+  it('baselineMonthly (D234): месяц без единой записи выброшен — это не «потратил ноль», а «не вёл учёт»', () => {
     const ops = [exp('2026-07-10', 'a', 900, 'c-food'), exp('2026-09-10', 'a', 300, 'c-food')];
+    const data = dataset({ accounts, categories: cats, operations: ops });
+    const r = baselineMonthly(classifyAll(data, cls).ops, TODAY, 'E_base', 6);
+    expect(r.months).toEqual(['2026-07', '2026-09']); // августа нет в записях — он не участвует
+    expect(r.values).toEqual([tenge(900), tenge(300)]);
+    expect(r.median).toBe(tenge(600));
+    expect(r.explanation.some((s) => s.code === 'baseline.short')).toBe(true);
+    const gaps = r.explanation.find((s) => s.code === 'baseline.gaps');
+    expect(gaps?.text).toBe('Учёт вёлся 5 мес. из 6: 1 мес. без единой записи в расчёт не входят (иначе они тянули бы «базовые траты» к нулю)');
+  });
+
+  it('baselineMonthly (D234): месяц с записями, но без трат этого класса, — по-прежнему ноль', () => {
+    // в августе человек записывал (долг), просто не покупал продуктов → для E_base это честный ноль
+    const ops = [exp('2026-07-10', 'a', 900, 'c-food'), exp('2026-08-10', 'a', 5_000, 'c-lent'), exp('2026-09-10', 'a', 300, 'c-food')];
     const data = dataset({ accounts, categories: cats, operations: ops });
     const r = baselineMonthly(classifyAll(data, cls).ops, TODAY, 'E_base', 6);
     expect(r.months).toEqual(['2026-07', '2026-08', '2026-09']);
     expect(r.values).toEqual([tenge(900), tenge(0), tenge(300)]);
     expect(r.median).toBe(tenge(300));
-    expect(r.explanation.some((s) => s.code === 'baseline.short')).toBe(true);
+    expect(r.explanation.some((s) => s.code === 'baseline.gaps')).toBe(false);
   });
 });
