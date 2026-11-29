@@ -5,7 +5,7 @@
  */
 import {
   DEFAULT_CLASSIFICATION, INCOME_KIND_HINTS, INCOME_PATTERN_LABELS, PROPERTY_TITLE_RE, accountsNeedingReview, classRegistry, createIncomeKind, deleteIncomeKind,
-  emptyState, incomeKindDefaults, incomeKindPreview, incomeKindRegistry, kindBehavior, makeInstallment, makeRecurring, reviseObligation, OBLIGATION_TITLE_MAX, parseState, remainingFromLastDate, remainingFromTerm,
+  convertRecurringToLoan, emptyState, incomeKindDefaults, incomeKindPreview, incomeKindRegistry, kindBehavior, loanLikeRecurring, makeInstallment, makeRecurring, reviseObligation, OBLIGATION_TITLE_MAX, parseState, remainingFromLastDate, remainingFromTerm,
   serializeState, suggestionToObligation, tenge, updateIncomeKind, validateAdjustment, validateClassification, validateIncomeItem, validateObligation,
   type AccountSettings, type AppState, type CategoryRule, type IncomeKind, type IncomeKindDef, type IncomePattern, type InstallmentSuggestion, type Liquidity, type ManualAccount,
   type Money, type Obligation, type Overview, type RemainingResult, type StrategyId,
@@ -529,6 +529,7 @@ export function renderDebts(): HTMLElement {
   root.append(
     h('div', { class: 'goals-sum' }, h('div', { class: 'gs-text' }, st.obligations.length ? h('span', null, 'Осталось выплатить ', h('strong', null, fmt(o.capital.liabilities.total))) : h('span', null, 'Ничего не заведено')), h('a', { class: 'btn primary', href: sheetHref('debt-new') }, '＋ Добавить')),
   );
+  const askLoan = new Set(loanLikeRecurring(st.obligations, o.obligations, st.settings.recurringAnswered ?? []).map((l) => l.obligation.id));
   const s = suggestionsBlock(st, o);
   if (s) root.append(s);
   const c = checksBlock(st, o);
@@ -542,9 +543,11 @@ export function renderDebts(): HTMLElement {
           const next = status?.effectiveUpcoming[0];
           return row({
             title: `${ob.title}${ob.owner === 'family' ? ' · семья' : ''}`,
-            sub: [OB_KIND[ob.kind], next ? `следующий ${fmtDate(next.date)} · ${fmt(next.amount)}` : 'платежей больше нет'].join(' · '),
+            sub: askLoan.has(ob.id) ? 'это кредит? остаток не учтён в долгах' : [OB_KIND[ob.kind], next ? `следующий ${fmtDate(next.date)} · ${fmt(next.amount)}` : 'платежей больше нет'].join(' · '),
             value: ob.kind === 'recurring' ? undefined : fmt(status?.remainingNow ?? ob.remaining),
-            href: sheetHref('debt', ob.id),
+            // D235: похож на кредит — ведём к вопросу об остатке, а не в обычную правку
+            href: askLoan.has(ob.id) ? sheetHref('recurring-loan', ob.id) : sheetHref('debt', ob.id),
+            cls: askLoan.has(ob.id) ? 'bad' : '',
           });
         }),
       ),
@@ -631,6 +634,55 @@ defineSheet('debt', (id) => {
     title: ob.title,
     body: h('div', { class: 'stack' }, form, h('button', { class: 'btn danger wide', type: 'button', onclick: remove }, 'Удалить')),
     bar: stickyBar(null, h('button', { class: 'btn primary', type: 'submit', form: 'debt-edit-form' }, 'Сохранить')),
+  };
+});
+
+/**
+ * D235: «это кредит или подписка?». У регулярного платежа остаток всегда ноль, поэтому ипотека, заведённая
+ * регулярным платежом, не попадает в долги и завышает капитал. Приложение спрашивает остаток, подставляя
+ * сумму оставшихся платежей по графику, — человеку остаётся сверить её с банком, а не считать с нуля.
+ */
+defineSheet('recurring-loan', (id) => {
+  const st = getState();
+  const ob = st.obligations.find((x) => x.id === id);
+  if (!ob || ob.kind !== 'recurring') return null;
+  const fact = loanLikeRecurring(st.obligations, ov().obligations, []).find((l) => l.obligation.id === id);
+  if (!fact) return null;
+  const err = h('div');
+  const keep = async () => {
+    closeSheet();
+    await act(
+      (s) => ({ ...s, settings: { ...s.settings, recurringAnswered: [...new Set([...(s.settings.recurringAnswered ?? []), id])] } }),
+      `«${ob.title}»: записано — это регулярный платёж, не кредит`,
+    );
+  };
+  const form = h(
+    'form',
+    { class: 'stack', id: 'recurring-loan-form' },
+    h(
+      'p',
+      { class: 'muted' },
+      `Сейчас «${ob.title}» заведена как регулярный платёж: приложение считает ${fmt(ob.schedule[0]?.amount ?? (0 as Money))} в месяц в обязательных расходах, но в долгах её нет — как у подписки. `,
+      `Если это кредит, в долгах не хватает остатка, и капитал выглядит больше, чем он есть.`,
+    ),
+    field('Сколько осталось выплатить, ₸', moneyInput('remaining', fact.suggested), `по графику впереди ${nWord(fact.left, 'платёж', 'платежа', 'платежей')} на ${fmt(fact.suggested)} — если есть проценты, банк покажет другую сумму, поставь её`),
+    field('Остаток назван на дату', h('input', { name: 'asOf', type: 'date', value: today() }), 'платежи после этой даты вычтутся сами'),
+    err,
+  );
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const remaining = readMoney(form, 'remaining');
+    if (remaining === null || remaining <= 0) return void err.replaceChildren(errorsBox(['Укажи остаток — сколько ещё выплатить']) ?? '');
+    const r = convertRecurringToLoan(ob, remaining, readStr(form, 'asOf') || today());
+    if (!r.ok) return void err.replaceChildren(errorsBox([r.error]) ?? '');
+    const next = r.value;
+    closeSheet();
+    await act((s) => ({ ...s, obligations: s.obligations.map((x) => (x.id === id ? next : x)) }), `«${ob.title}» теперь кредит с остатком ${fmt(remaining)}`);
+  });
+  return {
+    title: `«${ob.title}» — это кредит?`,
+    body: h('div', { class: 'stack' }, form, h('button', { class: 'btn wide', type: 'button', onclick: keep }, 'Нет, это подписка или платёж без остатка')),
+    bar: stickyBar(null, h('button', { class: 'btn primary', type: 'submit', form: 'recurring-loan-form' }, 'Это кредит, сохранить остаток')),
   };
 });
 
@@ -985,13 +1037,22 @@ defineSheet('manual', (id) => {
       ),
     ),
   );
+  // D235: кредит, заведённый регулярным платежом, в список связки не попадает (у него нет остатка) — и человек не понимает,
+  // почему его ипотеки там нет. Называем её прямо и ведём к вопросу об остатке.
+  const recurringLoans = loanLikeRecurring(st.obligations, ov().obligations, []);
   lockedOnly.append(
+    ...recurringLoans.map((l) =>
+      h('div', { class: 'warnline' },
+        `«${l.obligation.title}» заведена как регулярный платёж, поэтому связать её нельзя: у неё нет остатка. `,
+        h('a', { class: 'btn link', href: sheetHref('recurring-loan', l.obligation.id) }, 'Указать остаток')),
+    ),
     loanOptions.length
-      ? h('div', { class: 'field' },
-          h('span', { class: 'field-label' }, 'Кредит или ипотека на это'),
-          h('select', { name: 'loan', onchange: (e: Event) => { loanId = (e.target as HTMLSelectElement).value || undefined; } },
-            h('option', { value: '', selected: !loanId }, 'нет или не связывать'),
-            ...loanOptions.map((o) => h('option', { value: o.id, selected: o.id === loanId }, o.title))),
+      ? h('div', { class: 'stack' },
+          // через field(): подпись должна быть связана с полем, иначе её не прочитает ни скринридер, ни ui-check
+          field('Кредит или ипотека на это',
+            h('select', { name: 'loan', onchange: (e: Event) => { loanId = (e.target as HTMLSelectElement).value || undefined; } },
+              h('option', { value: '', selected: !loanId }, 'нет или не связывать'),
+              ...loanOptions.map((o) => h('option', { value: o.id, selected: o.id === loanId }, o.title)))),
           h('p', { class: 'muted' }, 'Тогда на Профиле будет твоя доля: стоимость минус остаток кредита. И «Долговая нагрузка» оценит такой долг по доле в стоимости жилья, а не как обычный: ипотека под квартиру не наказывается за сам размер.'))
       : h('p', { class: 'muted' }, 'Если на этом есть ипотека или кредит, заведи его в «Долги и рассрочки», потом открой этот актив и выбери кредит.'),
   );

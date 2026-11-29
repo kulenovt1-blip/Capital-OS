@@ -63,6 +63,8 @@ const PLAN: [string, string[]][] = [
   ['broken', ['overview', 'goals', 'income', 'forecast', 'more', 'import']],
   // экран «Положение» во всех видах, в которых он рисуется по-разному (T16); «overview» — строка уровня и «Запас хватит на N мес.»
   ...['pos-l4', 'pos-l5', 'pos-limit', 'pos-border', 'pos-spiral', 'pos-short'].map((n): [string, string[]] => [n, ['position', 'overview', 'reserve-info', 'a-to-b']]),
+  // D235: вопрос «это кредит?» — сам лист, строка в списке обязательств, «Требует внимания» на обзоре и связка с жильём
+  ['rec-loan', ['recurring-loan', 'debts', 'overview', 'manual-flat']],
 ];
 const TRUST_SCREENS = new Set(['overview', 'goals', 'income', 'forecast', 'more']);
 

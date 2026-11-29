@@ -293,3 +293,76 @@ export function totalRemaining(statuses: ObligationStatus[], filter: (o: Obligat
   for (const st of statuses) if (filter(st.obligation) && st.obligation.kind !== 'recurring') s = add(s, st.remainingNow);
   return tiyn(s);
 }
+
+// ───────────── регулярный платёж, который на самом деле кредит (D235) ─────────────
+
+/**
+ * Названия, по которым видно кредит, а не подписку (ru + kz). По той же схеме, что PROPERTY_TITLE_RE (D218).
+ * Слово «рассрочка» тоже здесь: её заводят и как регулярный платёж.
+ */
+export const LOAN_TITLE_RE = /ипотек|кредит|рассрочк|займ|заём|ссуд|несие|қарыз|карыз|автокред|потребит/i;
+
+/** Столько платежей вперёд подписку не расписывают — это график кредита. */
+export const RECURRING_LOAN_MIN_PAYMENTS = 24;
+
+export interface LoanLikeRecurring {
+  obligation: Obligation;
+  /** Сумма неоплаченных платежей по графику — предлагаемый остаток (верно при нулевой ставке). */
+  suggested: Money;
+  /** Сколько платежей ещё впереди. */
+  left: number;
+  /** Почему спросили: по названию или по длине графика. */
+  reason: 'title' | 'long';
+}
+
+/**
+ * Регулярные платежи, которые похожи на кредит. Зачем: у `recurring` остаток всегда ноль и в долги он не входит
+ * (`totalRemaining`), поэтому ипотека, заведённая регулярным платежом, молча исчезает из капитала — при том что
+ * ежемесячная нагрузка считается. Так было в бэкапе друга владельца: «Ипотека» 70 000 ₸ × 60 мес. и «Кредит»
+ * 124 262 ₸ × 12 мес. оба лежали регулярными платежами с остатком 0, долгов в приложении — 20 033 ₸.
+ *
+ * Приложение только спрашивает: само ничего не превращает и подписки не трогает. Ответ «это подписка»
+ * запоминается в `settings.recurringAnswered`, больше не спросит.
+ */
+export function loanLikeRecurring(obligations: readonly Obligation[], statuses: readonly ObligationStatus[], answered: readonly string[] = []): LoanLikeRecurring[] {
+  const skip = new Set(answered);
+  const out: LoanLikeRecurring[] = [];
+  for (const o of obligations) {
+    if (o.kind !== 'recurring' || skip.has(o.id)) continue;
+    const byTitle = LOAN_TITLE_RE.test(o.title);
+    const long = o.schedule.length >= RECURRING_LOAN_MIN_PAYMENTS;
+    if (!byTitle && !long) continue;
+    const st = statuses.find((s) => s.obligation.id === o.id);
+    const upcoming = st ? st.effectiveUpcoming : o.schedule;
+    if (!upcoming.length) continue;
+    out.push({ obligation: o, suggested: sum(upcoming.map((e) => e.amount)), left: upcoming.length, reason: byTitle ? 'title' : 'long' });
+  }
+  return out;
+}
+
+/**
+ * Превратить регулярный платёж в кредит с остатком: график строится заново от ближайшего платежа,
+ * платёж берётся из графика. Название, «чья» и привязка к платежам сохраняются.
+ */
+export function convertRecurringToLoan(o: Obligation, remaining: Money, asOf: IsoDate, kind: 'installment' | 'debt' = 'debt'): { ok: true; value: Obligation } | { ok: false; error: string } {
+  if (o.kind !== 'recurring') return { ok: false, error: 'Это не регулярный платёж' };
+  if (remaining <= 0) return { ok: false, error: 'Остаток должен быть больше нуля' };
+  const next = o.schedule.find((e) => e.date > asOf) ?? o.schedule[o.schedule.length - 1];
+  if (!next) return { ok: false, error: 'Пустой график' };
+  return {
+    ok: true,
+    value: makeInstallment({
+      id: o.id,
+      title: o.title,
+      owner: o.owner,
+      kind,
+      remaining,
+      remainingAsOf: asOf,
+      payment: next.amount,
+      firstDate: next.date,
+      interestRateBp: o.interestRateBp,
+      earlyPayoffAllowed: true,
+      ...(o.match ? { match: o.match } : {}),
+    }),
+  };
+}

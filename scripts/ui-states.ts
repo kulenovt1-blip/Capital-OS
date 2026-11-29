@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   autoLabelCategories, emptyState, importMmbackup, mergeAccountSettings, setCategoryClass, exampleGoals, detectInstallments,
-  suggestionToObligation, remainingFromTerm, tenge, type AppState,
+  suggestionToObligation, remainingFromTerm, tenge, makeRecurring, withAssetChoice, type AppState,
 } from '../engine/index';
 import { TODAY as PROFILE_TODAY, SPECS2, build, independenceProfiles, namedProfiles, spiralCase } from '../tests/support/position-profiles';
 
@@ -88,6 +88,15 @@ const POSITION_STATES: Record<string, () => AppState> = {
 
 export const STATES: Record<string, () => AppState> = {
   empty: () => emptyState(),
+  // D235: ипотека, заведённая регулярным платежом — вопрос «это кредит?» и строка в связке с жильём
+  'rec-loan': () => {
+    const st = configured();
+    return {
+      ...st,
+      obligations: [...st.obligations, makeRecurring({ id: 'ob-mortgage', title: 'Ипотека', owner: 'self', amount: tenge(70_000), firstDate: '2026-11-20', months: 60 })],
+      manualAccounts: [...st.manualAccounts, withAssetChoice({ id: 'man-flat', title: 'Квартира', balance: tenge(18_000_000), balanceDate: TODAY, liquidity: { kind: 'instant' }, comment: '' }, 'locked')],
+    };
+  },
   imported: () => imported('synthetic.mmbackup'),
   configured,
   // простой режим с данными: «Сегодня» и четыре вкладки (D7)
@@ -119,6 +128,7 @@ export const SCREENS: [string, string][] = [
   ['baskets', '#/baskets'], ['basket-sheet', '#/baskets~basket/cat-food'], ['cushion', '#/goals~cushion'], ['distribute', '#/goals~distribute'], ['folder-sheet', '#/goals~goal/goal-trip'],
   ['explain-forecast', '#/forecast~explain/forecast'],
   ['path', '#/path'], ['path-month', '#/path~path-month/2026-09-30'], ['pin', '#/prefs~pin'],
+  ['recurring-loan', '#/debts~recurring-loan/ob-mortgage'], ['manual-flat', '#/accounts~manual/man-flat'],
   ['reserve-info', '#/overview~reserve-info'], ['save-where', '#/forecast~save-where'], ['save-cat', '#/forecast~save-cat/cat-food'], ['a-to-b', '#/forecast~a-to-b'], ['to-date', '#/forecast~to-date'], ['cushion-fill', '#/goals~cushion-fill'],
   ['plan-job', '#/forecast~plan/job'], ['plan-payoff', '#/forecast~plan/payoff'], ['plan-study', '#/forecast~plan/study'], ['plan-inst', '#/forecast~plan/inst'], ['plan-inst-result', '#/forecast~plan/inst'], ['plan-own', '#/forecast~plan/own'], ['setaside-other', '#/income~setaside-other'], ['arrived-pick', '#/income~arrived-pick'], ['goal-laptop', '#/goals~goal/goal-laptop'],
 ];
