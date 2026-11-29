@@ -7,7 +7,8 @@
 import { initInstall } from './install';
 import './styles.css';
 import { h, clear, hideToast, type Child } from './dom';
-import { getDemo, getHealth, getState, loadState, subscribe, today } from './store';
+import { getDemo, getHealth, getState, loadState, subscribe, today, update } from './store';
+import { iconSvg } from './icons';
 import { recoveryScreen, storageBanner } from './recovery';
 import { demoBanner } from './screens/examples';
 import { trust } from './ctx';
@@ -209,6 +210,26 @@ export function trustNeedsAttention(): boolean {
   return t.level === 'bad' || t.level === 'warn' || (a.level === 'low' || a.level === 'mid');
 }
 
+/**
+ * Спрятать суммы (D230): точки вместо чисел на всех экранах, как в банковских приложениях.
+ * Кнопка в шапке, а не в настройках: прятать нужно в ту секунду, когда кто-то подошёл, а не через три экрана.
+ */
+export function hideAmountsButton(): HTMLElement {
+  const on = getState().settings.hideAmounts === true;
+  return h(
+    'button',
+    {
+      class: `eye-btn${on ? ' on' : ''}`,
+      type: 'button',
+      'aria-pressed': on ? 'true' : 'false',
+      'aria-label': on ? 'Показать суммы' : 'Спрятать суммы',
+      title: on ? 'Показать суммы' : 'Спрятать суммы',
+      onclick: () => void update((s) => ({ ...s, settings: { ...s.settings, hideAmounts: !on } })),
+    },
+    iconSvg(on ? 'eyeOff' : 'eye', 20),
+  );
+}
+
 export function trustChip(): HTMLElement {
   // «Точность: низкая» и «нет остатка для сверки» — про выдуманные данные примера, а не про деньги человека: в примере молчим
   if (getDemo()) return h('a', { class: 'trust', href: sheetHref('trust'), 'aria-label': 'Доверие к цифрам: пример' }, h('span', { class: 'td' }), h('span', null, 'Пример'));
@@ -273,7 +294,7 @@ function header(r: Route): HTMLElement {
     'header',
     { class: `top${parent ? ' sub-top' : ''}` },
     back ?? h('div', { class: 'date' }, dateLine()),
-    h('div', { class: 'ttl-row' }, h('h1', { tabindex: '-1', id: 'screen-title' }, titleOf(r)), chip),
+    h('div', { class: 'ttl-row' }, h('h1', { tabindex: '-1', id: 'screen-title' }, titleOf(r)), quiet ? null : hideAmountsButton(), chip),
   );
 }
 

@@ -1,13 +1,14 @@
 /** «Ещё»: что ждёт внимания → главное действие → мои данные → приложение. */
-import { h } from '../dom';
+import { field, h, toast } from '../dom';
 import { getDemo, getState, today } from '../store';
+import { clearPin, pinSet, setPin } from '../pin';
 import { ov, progress, steps } from '../ctx';
-import { fmt, fmtDay, nWord, row, rows, sub, toggle } from '../ui';
+import { fmt, fmtDay, info, nWord, row, rows, stickyBar, sub, toggle } from '../ui';
 import { act } from '../store';
 import { isInstalled } from '../install';
 import { fontPref, themePref } from '../theme';
 import { daysBetween, essentialMarkupMissing, isSimpleMode } from '../../engine/index';
-import { sheetHref } from '../main';
+import { closeSheet, defineSheet, sheetHref } from '../main';
 import { backupReminder } from '../persist';
 import { persistStatus } from '../protect';
 import { openWhatsNew } from '../whatsnew';
@@ -15,7 +16,7 @@ import { modeTour } from '../tours';
 import { pickBackup } from './import';
 import { tile, tiles } from '../tiles';
 
-export const APP_VERSION = '0.10.0';
+export const APP_VERSION = '0.11.0';
 declare const __BUILD__: { sha: string; date: string } | undefined;
 /** «сборка a1b2c3d · 11.11» — по хэшу видно, какая версия открыта; в разработке — «разработка». */
 export const buildLabel = (): string => (typeof __BUILD__ === 'undefined' ? 'разработка' : `сборка ${__BUILD__.sha} · ${__BUILD__.date.slice(8, 10)}.${__BUILD__.date.slice(5, 7)}`);
@@ -108,6 +109,50 @@ export function renderData(): HTMLElement {
 }
 
 /** «Настройки»: вид, установка (если ещё не установлено), редкое и для продвинутых. */
+/**
+ * Код на вход (D231). Экран говорит, от чего код помогает и от чего нет, до того как человек его поставит:
+ * обещать защиту, которой нет, хуже, чем не иметь кода вовсе.
+ */
+defineSheet('pin', () => {
+  const on = pinSet();
+  const code = h('input', { class: 'pin-input', type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '12', name: 'code', 'aria-label': 'Новый код' }) as HTMLInputElement;
+  const again = h('input', { class: 'pin-input', type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '12', name: 'again', 'aria-label': 'Код ещё раз' }) as HTMLInputElement;
+  const err = h('p', { class: 'pin-err', hidden: true, role: 'alert' }, '');
+  const fail = (t: string): void => void ((err.textContent = t), (err.hidden = false));
+  const save = async (): Promise<void> => {
+    if (code.value.length < 4) return fail('Нужно хотя бы четыре цифры');
+    if (code.value !== again.value) return fail('Коды не совпали');
+    await setPin(code.value);
+    closeSheet();
+    toast('Код на вход установлен');
+  };
+  const form = h(
+    'form',
+    { class: 'stack', id: 'pin-form', onsubmit: (e: Event) => (e.preventDefault(), void save()) },
+    field('Код (от 4 цифр)', code),
+    field('Ещё раз', again),
+    err,
+  );
+  return {
+    title: 'Код на вход',
+    body: h(
+      'div',
+      { class: 'stack' },
+      h('p', { class: 'muted' }, 'Приложение спросит код при каждом открытии. Это нужно, чтобы деньги не увидел тот, кому телефон попал в руки.'),
+      h('div', { class: 'warnline' }, 'Честно: это занавеска, а не защита. Данные в браузере лежат как лежали, и тот, кто умеет, прочитает их и без кода. Код можно сбросить прямо с экрана входа — поэтому данные не потеряются, если ты его забудешь.'),
+      on
+        ? rows(
+            row({ title: 'Код задан', sub: 'спрашивается при каждом открытии', chevron: false }),
+            row({ title: 'Убрать код', sub: 'приложение будет открываться сразу', cls: 'bad', onClick: () => void clearPin().then(() => (closeSheet(), toast('Код убран'))) }),
+          )
+        : null,
+      sub(on ? 'Сменить код' : 'Задать код', info('privacy')),
+      form,
+    ),
+    bar: stickyBar(null, h('button', { class: 'btn primary', type: 'submit', form: 'pin-form' }, on ? 'Сменить код' : 'Включить код')),
+  };
+});
+
 export function renderPrefs(): HTMLElement {
   const text = fontPref() === '1' ? 'крупный' : 'обычный';
   const st = getState();
@@ -135,6 +180,7 @@ export function renderPrefs(): HTMLElement {
     ),
     rows(
       row({ title: 'Вид', sub: `тема: ${themePref() === 'auto' ? 'как в системе' : themePref() === 'dark' ? 'тёмная' : 'светлая'} · текст: ${text}`, href: '#/view' }),
+      row({ title: 'Код на вход', sub: pinSet() ? 'спрашивается при открытии' : 'не задан', value: pinSet() ? 'есть' : undefined, href: sheetHref('pin') }),
       isInstalled() ? null : row({ title: 'Установить как приложение', sub: 'значок на экране, работает без интернета', href: '#/install' }),
       simple ? null : row({ title: 'Редкое', sub: 'долги на начало учёта, ручные счета, поправки', href: '#/rare' }),
       simple ? null : row({ title: 'Для продвинутых', sub: 'правила разметки, параметры, сценарии', href: '#/advanced' }),

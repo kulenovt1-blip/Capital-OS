@@ -25,6 +25,7 @@ import { renderSetup } from './screens/setup';
 import { renderPosition } from './screens/position';
 import { renderPath } from './screens/path';
 import { checkPath } from './path';
+import { needsUnlock, showLock } from './lock';
 import { renderAccounts, renderAdvanced, renderBackup, renderDebts, renderIncomes, renderInstall, renderRare } from './screens/settings';
 
 // простой режим с данными — «Сегодня» (D7); без данных — прежний пустой экран «Обзора» с загрузкой бэкапа
@@ -57,6 +58,14 @@ addRoute({ path: 'rare', title: 'Редкое', nav: 'more', parent: 'prefs', re
 addRoute({ path: 'advanced', title: 'Для продвинутых', nav: 'more', parent: 'prefs', render: (_r, sec) => renderAdvanced(sec) });
 void initPersistence();
 void start().then(() => {
+  // код на вход (D231) — до всего остального: окна и подсказки не всплывают поверх экрана входа
+  if (needsUnlock()) {
+    showLock(() => {
+      maybeShowWhatsNew();
+      void checkPath();
+    });
+    return;
+  }
   maybeShowWhatsNew();
   void checkPath();
 });

@@ -738,6 +738,32 @@ export function spareSavings(o: Overview): Money {
   return (spare >= o.spend.usualMonthly && o.spend.usualMonthly > 0 ? spare : 0) as Money;
 }
 
+/**
+ * Какой быть главной цифре «Обзора» (D229, решение владельца 29.11; находка 4 аудита 11).
+ * Решение здесь, а не на экране, чтобы его можно было проверить тестом на всех пяти персонажах.
+ *
+ *  deficit  — в месяц уходит больше, чем приходит: наверху сам минус, окно до дохода — в подстроке.
+ *             Окно «до дохода» на краю превращало дыру в 110 тыс ₸ в месяц в «не хватает 1 205 ₸».
+ *  transfer — денег на картах до дохода не хватает, но в копилках есть: говорим, сколько перевести (D182).
+ *  gap      — не хватает и переводить неоткуда.
+ *  free     — обычный случай. `soon` — доход через пару дней: тогда «≈ X в день» не пишем, это не дневной бюджет,
+ *             а весь остаток, делённый на один день.
+ */
+export type HeroMode =
+  | { kind: 'deficit'; monthly: Money }
+  | { kind: 'transfer' }
+  | { kind: 'gap' }
+  | { kind: 'free'; soon: boolean };
+
+/** Доход считается «вот-вот», если до него не больше трёх дней. */
+export const HERO_SOON_DAYS = 3;
+
+export function heroMode(o: Overview, runway: { status: 'deficit' | 'no_deficit' | 'no_data'; deficit: number } | null): HeroMode {
+  if (runway && runway.status === 'deficit' && runway.deficit > 0) return { kind: 'deficit', monthly: Math.round(runway.deficit * 100) as Money };
+  if (o.spend.canSpend < 0) return spendGap(o.spend)?.covered ? { kind: 'transfer' } : { kind: 'gap' };
+  return { kind: 'free', soon: o.nextIncome.source === 'schedule' && o.spend.days <= HERO_SOON_DAYS };
+}
+
 /** Состояние подушки для показа (D103): нет подушки, сумму не посчитать (нет данных о тратах), набрана, копится. */
 export function cushionStatus(n: { goal: Goal; progress: Money } | undefined): 'none' | 'unknown' | 'ready' | 'saving' {
   if (!n) return 'none';
