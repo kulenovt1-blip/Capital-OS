@@ -88,6 +88,12 @@ const POSITION_STATES: Record<string, () => AppState> = {
 
 export const STATES: Record<string, () => AppState> = {
   empty: () => emptyState(),
+  // D237: траты без категории — вопрос «это траты или правки баланса?»
+  'no-cats': () => {
+    const st = configured();
+    const ops = st.imported.operations.map((o) => (o.kind === 'expense' ? { ...o, categoryId: null, comment: '' } : o));
+    return { ...st, imported: { ...st.imported, operations: ops } };
+  },
   // D235: ипотека, заведённая регулярным платежом — вопрос «это кредит?» и строка в связке с жильём
   'rec-loan': () => {
     const st = configured();
@@ -129,6 +135,7 @@ export const SCREENS: [string, string][] = [
   ['explain-forecast', '#/forecast~explain/forecast'],
   ['path', '#/path'], ['path-month', '#/path~path-month/2026-09-30'], ['pin', '#/prefs~pin'],
   ['recurring-loan', '#/debts~recurring-loan/ob-mortgage'], ['manual-flat', '#/accounts~manual/man-flat'],
+  ['markup-uncat', '#/classes/uncategorized'],
   ['reserve-info', '#/overview~reserve-info'], ['save-where', '#/forecast~save-where'], ['save-cat', '#/forecast~save-cat/cat-food'], ['a-to-b', '#/forecast~a-to-b'], ['to-date', '#/forecast~to-date'], ['cushion-fill', '#/goals~cushion-fill'],
   ['plan-job', '#/forecast~plan/job'], ['plan-payoff', '#/forecast~plan/payoff'], ['plan-study', '#/forecast~plan/study'], ['plan-inst', '#/forecast~plan/inst'], ['plan-inst-result', '#/forecast~plan/inst'], ['plan-own', '#/forecast~plan/own'], ['setaside-other', '#/income~setaside-other'], ['arrived-pick', '#/income~arrived-pick'], ['goal-laptop', '#/goals~goal/goal-laptop'],
 ];

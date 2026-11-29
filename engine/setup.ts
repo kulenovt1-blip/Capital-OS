@@ -5,6 +5,8 @@
 import { daysBetween, fullMonthsBefore, monthKey, type IsoDate } from './date';
 import { buildOverview, type NoticeAction } from './overview';
 import { accountsNeedingReview } from './settings';
+import { uncategorizedFact } from './classify';
+import { plural } from './explain';
 import type { AppState } from './state';
 
 export interface SetupStep {
@@ -47,14 +49,22 @@ export function setupSteps(state: AppState, today: IsoDate): SetupStep[] {
     action: { route: 'import', section: 'review', label: 'Ответить' },
   });
   const unclassified = o.classification?.unclassified ?? [];
+  // D237: траты без категории раньше не попадали в этот шаг вовсе, и у человека, который не пользуется
+  // категориями, шаг показывал «всё размечено» при нулевых тратах. Это и была та самая тихая неправда.
+  const uncat = state.imported ? uncategorizedFact(state.imported, state.settings.classification, today) : null;
+  const uncatOpen = uncat !== null && uncat.answer === null;
   add({
     id: 'classes',
     title: 'Разметить категории',
-    done: o.hasData && unclassified.length === 0,
+    done: o.hasData && unclassified.length === 0 && !uncatOpen,
     optional: false,
     why: 'Пока категория не размечена, приложение не знает, трата это, доход, долг или перевод: резерв, свободные деньги и прогноз неточны.',
-    status: unclassified.length ? `не размечено категорий: ${unclassified.length}` : 'всё размечено',
-    action: { route: 'classes', section: 'categories', label: 'Разметить' },
+    status: unclassified.length
+      ? `не размечено категорий: ${unclassified.length}`
+      : uncatOpen
+        ? `категории размечены, но ${uncat.count} ${plural(uncat.count, 'трата', 'траты', 'трат')} без категории — они пока не считаются тратами`
+        : 'всё размечено',
+    action: uncatOpen ? { route: 'classes', section: 'uncategorized', label: 'Ответить' } : { route: 'classes', section: 'categories', label: 'Разметить' },
   });
   add({
     id: 'income',

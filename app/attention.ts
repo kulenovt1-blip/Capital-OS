@@ -2,9 +2,9 @@
  * «Требует внимания» (D82): шаги настройки и предупреждения движка — одной короткой строкой со ссылкой.
  * Строка про сверку — первая и красная. Повторы (шаг и его предупреждение) схлопываются в одну строку.
  */
-import { loanLikeRecurring, PROPERTY_TITLE_RE, setAsideReminders, unassignedSavings, type Notice } from '../engine/index';
+import { loanLikeRecurring, PROPERTY_TITLE_RE, setAsideReminders, unassignedSavings, uncategorizedFact, type Notice } from '../engine/index';
 import { ov, steps } from './ctx';
-import { getState } from './store';
+import { getState, today } from './store';
 import { fmt, fmtDay, fmtExact, nWord } from './ui';
 import type { AttentionItem } from './ui';
 
@@ -67,6 +67,12 @@ export function attentionItems(): AttentionItem[] {
     if (p.excluded || p.nonInvestable || p.source !== 'moneymanager' || !PROPERTY_TITLE_RE.test(p.title) || p.balance <= 0) continue;
     if (accSet.find((a) => a.accountId === p.accountId)?.reviewedProperty) continue;
     out.push({ title: `«${p.title}» — это имущество, а не деньги?`, href: `#/accounts~account/${p.accountId}` });
+  }
+  // D237: траты без категории считаются правками баланса и не входят ни в одно число — пока человек не сказал, что это
+  const st0 = getState();
+  if (st0.imported) {
+    const u = uncategorizedFact(st0.imported, st0.settings.classification, today());
+    if (u && u.answer === null) out.push({ title: `${u.count} ${nWord(u.count, 'трата', 'траты', 'трат')} без категории — это траты или правки баланса?`, href: '#/markup', bad: u.share > 0.2 });
   }
   // D235: регулярный платёж с названием кредита или с графиком на годы — у него остаток 0 и в долги он не входит
   for (const l of loanLikeRecurring(getState().obligations, o.obligations, getState().settings.recurringAnswered ?? [])) {

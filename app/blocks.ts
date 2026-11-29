@@ -4,12 +4,12 @@
  */
 import {
   ALL_CLASSES, CLASS_LABELS, INCOME_KIND_LABELS, accountsNeedingReview, categoryName, classRegistry, incomeKindRegistry, isAllowedClass, setCategoryClass,
-  starterGoals, suggestClassForCategory, validateIncomeItem, type AppState, type Category, type IncomeKind, type IncomeScheduleItem, type OpClass, type ClassDef,
+  starterGoals, suggestClassForCategory, uncategorizedFact, validateIncomeItem, type AppState, type Category, type IncomeKind, type IncomeScheduleItem, type OpClass, type ClassDef,
 } from '../engine/index';
 import { field, h } from './dom';
 import { act, getState, today } from './store';
 import { ov } from './ctx';
-import { chip, errorsBox, fmt, moneyInput, newId, nWord, readMoney, readStr, row, rows, typeLabel } from './ui';
+import { chip, errorsBox, fmt, fmtDate, moneyInput, newId, nWord, readMoney, readStr, row, rows, typeLabel } from './ui';
 import { closeSheet, defineSheet, sheetHref } from './main';
 
 // ───────────────────────── счета «не учитывать в балансе» ─────────────────────────
@@ -119,11 +119,46 @@ export type MarkupFilter = 'todo' | 'expense' | 'income' | 'all';
 let filter: MarkupFilter | null = null;
 
 /** Список разметки: фильтры-чипы, «Принять все подсказки», строки категорий (D84). */
+/**
+ * D237: траты, записанные совсем без категории. Приложение считало их правками баланса и молча выкидывало
+ * из всех чисел. Для одной-двух правок это верно, для человека, который не пользуется категориями, — нет:
+ * у него «обычно уходит» выходило 0. Поэтому спрашиваем один раз, а решает человек.
+ */
+export function uncategorizedBlock(): HTMLElement | null {
+  const st = getState();
+  if (!st.imported) return null;
+  const f = uncategorizedFact(st.imported, st.settings.classification, today());
+  if (!f) return null;
+  const answer = (v: 'correction' | 'spending') => () =>
+    void act(
+      (s) => ({ ...s, settings: { ...s.settings, classification: { ...s.settings.classification, uncategorized: v } } }),
+      v === 'spending' ? 'Записано: это обычные траты — они пошли в «Нужно проверить»' : 'Записано: это правки баланса — в траты не идут',
+    );
+  const chosen = f.answer;
+  return h(
+    'div',
+    { class: 'card stack', id: 'uncategorized' },
+    h('strong', null, `${f.count} ${nWord(f.count, 'трата', 'траты', 'трат')} без категории на ${fmt(f.total)}`),
+    h('p', { class: 'muted' },
+      chosen === 'spending'
+        ? 'Сейчас они считаются обычными тратами и входят в «Нужно проверить».'
+        : chosen === 'correction'
+          ? 'Сейчас они считаются правками баланса и в траты не входят.'
+          : 'В MoneyManager так сохраняются и правки баланса, и быстрые записи без выбора категории. Пока приложение считает их правками: в «обычно уходит», запас и прогноз они не попадают. Если это обычные траты, все эти числа сейчас занижены.'),
+    h('div', { class: 'chips' },
+      chip('Это обычные траты', chosen === 'spending', answer('spending')),
+      chip('Это правки баланса', chosen === 'correction', answer('correction')),
+    ),
+    h('p', { class: 'muted' }, `Последняя — ${fmtDate(f.last)}. Ответ можно поменять здесь же.`),
+  );
+}
+
 export function markupList(rerender: () => void): HTMLElement {
   const st = getState();
   const reg = classRegistry(st.settings.classes);
   const all = categoryRows(st);
-  if (!all.length) return h('p', { class: 'muted' }, 'Категорий пока нет — загрузи бэкап.');
+  const uncat = uncategorizedBlock();
+  if (!all.length) return h('div', { class: 'stack' }, uncat, uncat ? null : h('p', { class: 'muted' }, 'Категорий пока нет — загрузи бэкап.'));
   const todo = all.filter((r) => r.current === 'UNCLASSIFIED');
   const f: MarkupFilter = filter ?? (todo.length ? 'todo' : 'all');
   const list = all.filter((r) => (f === 'todo' ? r.current === 'UNCLASSIFIED' : f === 'all' ? true : r.kind === f));
@@ -132,6 +167,7 @@ export function markupList(rerender: () => void): HTMLElement {
   return h(
     'div',
     { class: 'stack' },
+    uncat,
     h('div', { class: 'chips', role: 'toolbar', 'aria-label': 'Фильтр' }, chip(`Не размечено (${todo.length})`, f === 'todo', set('todo')), chip('Траты', f === 'expense', set('expense')), chip('Доходы', f === 'income', set('income')), chip('Все', f === 'all', set('all'))),
     hinted.length
       ? h(
