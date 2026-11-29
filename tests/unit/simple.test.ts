@@ -445,7 +445,7 @@ describe('D104: «Нужно проверить»', () => {
         { categoryId: 'c2', categoryTitle: 'y', opKind: 'expense', class: 'E_other' as never },
       ],
     };
-    const back = parseState(serializeState(s));
+    const back = parseState(serializeState(s, TODAY));
     expect(back.ok).toBe(true);
     if (!back.ok) return;
     const rules = back.value.settings.classification.rules;

@@ -72,7 +72,7 @@ describe('виды доходов — поведение, а не метка', (
       { id: 'c', title: 'Без вида', dayOfMonth: 1, amount: tenge(1_000) },
       { id: 'd', title: 'Зарплата', dayOfMonth: 5, amount: tenge(180_000), kind: 'work' },
     ];
-    const r = parseState(serializeState(s));
+    const r = parseState(serializeState(s, TODAY));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.settings.incomeSchedule.map((x) => x.kind)).toEqual(['stable', 'stable', 'stable', 'work']);
@@ -85,7 +85,7 @@ describe('виды доходов — поведение, а не метка', (
       { id: 'adverse', name: 'Неблагоприятный', patch: { workIncomeFactorBp: 7000 } },
       { id: 'my', name: 'Мой', patch: { workIncomeFactorBp: 9000 } },
     ];
-    const r = parseState(serializeState(s));
+    const r = parseState(serializeState(s, TODAY));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.settings.scenarios.map((x) => x.patch)).toEqual([{}, { workIncomeFactorBp: 7000, irregularIncomeFactorBp: 0 }, { workIncomeFactorBp: 9000 }]);
@@ -180,7 +180,7 @@ describe('автозаполнение рассрочек по операция�
 
   it('без тегов: группы по категории и сумме, поиск по общему комментарию, предупреждение про одну категорию', () => {
     const st = imported();
-    st.imported = { ...st.imported!, operations: st.imported!.operations.map((o) => (o.categoryId === 'cat-installment' ? { ...o, tagIds: [] } : o)) };
+    st.imported = { ...st.imported!, operations: st.imported!.operations.map((o) => (o.kind !== 'transfer' && o.categoryId === 'cat-installment' ? { ...o, tagIds: [] } : o)) };
     const s = detectInstallments(st, TODAY).suggestions;
     expect(s.map((x) => x.key)).toEqual(['cat:cat-installment:3028500', 'cat:cat-installment:1500000']);
     expect(s[0]!.match).toEqual({ categoryIds: ['cat-installment'], commentContains: 'Рассрочка телефон' });
@@ -190,7 +190,7 @@ describe('автозаполнение рассрочек по операция�
   it('две рассрочки под одним тегом: два платежа в месяц — предупреждение, способ «по сроку» ненадёжен', () => {
     const st = imported();
     const phoneTag = st.imported!.tags.find((t) => t.name === 'телефон')!.id;
-    st.imported = { ...st.imported!, operations: st.imported!.operations.map((o) => (o.categoryId === 'cat-installment' ? { ...o, tagIds: [phoneTag] } : o)) };
+    st.imported = { ...st.imported!, operations: st.imported!.operations.map((o) => (o.kind !== 'transfer' && o.categoryId === 'cat-installment' ? { ...o, tagIds: [phoneTag] } : o)) };
     const [s] = detectInstallments(st, TODAY).suggestions;
     expect(s!.count).toBe(16);
     expect(s!.regular).toBe(false);

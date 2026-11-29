@@ -24,7 +24,7 @@ jobs:
           node-version: 22
       # строго по package-lock.json: ставятся те версии, на которых всё уже собиралось
       - run: npm ci
-      # типы тестов пока не чистые (Money и number в tests/sanity, tests/support) — проверяем engine и app
-      - run: npx tsc --noEmit -p tsconfig.local.json
+      # типы всего проекта, включая тесты (D233): тест с неверными типами проверяет не ту форму данных
+      - run: npx tsc --noEmit -p tsconfig.json
       - run: npm test
       - run: npm run build

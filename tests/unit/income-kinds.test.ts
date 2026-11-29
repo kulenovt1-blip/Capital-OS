@@ -122,7 +122,7 @@ describe('создание, изменение, удаление', () => {
     const r = createIncomeKind(FREELANCE, settings());
     if (!r.ok) throw new Error(r.error);
     expect(deleteIncomeKind('work', r.value)).toMatchObject({ ok: false });
-    const used = { ...r.value, incomeSchedule: [{ id: 'i', title: 'Заказы', dayOfMonth: 10, amount: tenge(40_000), kind: 'K_frilans' }] };
+    const used = { ...r.value, incomeSchedule: [{ id: 'i', title: 'Заказы', dayOfMonth: 10, amount: tenge(40_000), kind: 'K_frilans' as const }] };
     const refused = deleteIncomeKind('K_frilans', used);
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.error).toMatch(/Заказы/);
@@ -154,7 +154,7 @@ describe('бэкап', () => {
         { id: 'b', title: 'Старое', dayOfMonth: 1, amount: tenge(1_000), kind: 'K_udalen' },
       ],
     };
-    const p = parseState(serializeState(s));
+    const p = parseState(serializeState(s, TODAY));
     expect(p.ok).toBe(true);
     if (!p.ok) return;
     expect(p.value.settings.incomeKinds.map((k) => k.id)).toEqual(['K_frilans']);

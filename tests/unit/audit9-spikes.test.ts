@@ -3,13 +3,14 @@ import { readFileSync } from 'node:fs';
 import { applySpikes, buildOverview, buildSimInput, parseSpikeId, parseState, spikeFacts, spikeId, sanityCheck, expensePart, tenge, type AppState } from '../../engine/index';
 import { ensureNeverClass } from '../../engine/simple';
 
-const demo = parseState(readFileSync(new URL('../../public/demo.json', import.meta.url), 'utf8'));
-if (!demo.ok) throw new Error('demo.json');
+const parsed = parseState(readFileSync(new URL('../../public/demo.json', import.meta.url), 'utf8'));
+if (!parsed.ok) throw new Error('demo.json');
+const demo = parsed.value;
 const TODAY = '2026-11-04';
 
 /** Демо + искусственный всплеск: 3 месяца лета по 120 000 ₸ в одной категории (D175). */
 function withSpike(): { st: AppState; classId: string } {
-  const st0 = demo.value;
+  const st0 = demo;
   const o = buildOverview(st0, TODAY);
   const cls = new Map((o.classification?.ops ?? []).map((c) => [c.op.id, c.cls]));
   const src = st0.imported!.operations.find((x) => x.kind === 'expense' && cls.get(x.id) === 'E_base')!;
@@ -35,7 +36,7 @@ describe('D175: всплески трат', () => {
   });
 
   it('без всплеска вопроса нет; без ответа — fail в здравом смысле', () => {
-    expect(spikeFacts(demo.value, TODAY, buildOverview(demo.value, TODAY)).length).toBe(0);
+    expect(spikeFacts(demo, TODAY, buildOverview(demo, TODAY)).length).toBe(0);
     const { st } = withSpike();
     expect(sanityCheck(st, TODAY).findings.some((x) => x.id === 'spike_unconfirmed' && x.level === 'fail')).toBe(true);
   });
@@ -73,7 +74,7 @@ describe('D175: всплески трат', () => {
   });
 
   it('applySpikes без правил возвращает те же операции', () => {
-    const ops = buildOverview(demo.value, TODAY).classification!.ops;
+    const ops = buildOverview(demo, TODAY).classification!.ops;
     expect(applySpikes(ops, undefined)).toBe(ops);
     expect(applySpikes(ops, { x: { kind: 'yearly' } })).toBe(ops);
   });

@@ -44,8 +44,8 @@ describe('normalizePositionSettings', () => {
       const r = normalizePositionSettings({ age: bad });
       expect(r.value).toBeUndefined();
       expect(r.warnings).toHaveLength(1);
-      expect(r.warnings[0].level).toBe('warn');
-      expect(r.warnings[0].code).toBe('position.age.dropped');
+      expect(r.warnings[0]!.level).toBe('warn');
+      expect(r.warnings[0]!.code).toBe('position.age.dropped');
     }
   });
 

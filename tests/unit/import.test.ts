@@ -42,9 +42,9 @@ describe('импорт .mmbackup (синтетический бэкап)', () =>
     expect(tx.length).toBe(expected.counts.transactions);
     expect(tr.length).toBe(expected.counts.transfers);
     for (const [cat, n] of Object.entries(expected.byCategory)) {
-      expect(tx.filter((o) => o.kind !== 'transfer' && o.categoryId === cat).length).toBe(n);
+      expect(tx.filter((o) => o.categoryId === cat).length).toBe(n);
     }
-    expect(tx.filter((o) => o.kind !== 'transfer' && o.categoryId === null).length).toBe(expected.uncategorized);
+    expect(tx.filter((o) => o.categoryId === null).length).toBe(expected.uncategorized);
   });
 
   it('перевод с toAmount = NULL получает toAmount = fromAmount', () => {
