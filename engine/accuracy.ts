@@ -7,6 +7,7 @@ import type { Overview } from './overview';
 import type { IsoDate } from './date';
 import { daysBetween, fullMonthsBefore } from './date';
 import { uncategorizedFact } from './classify';
+import { manualStartOf } from './manual-start';
 import { plural } from './explain';
 
 export type AccuracyLevel = 'none' | 'low' | 'mid' | 'good';
@@ -30,9 +31,36 @@ export interface Accuracy {
 
 const MIN_OPS = 5;
 
+/** Сколько дней суммы, введённые руками, ещё считаются свежими: дальше их надо обновить (D239). */
+export const MANUAL_MONEY_FRESH_DAYS = 14;
+
 export function dataAccuracy(state: AppState, today: IsoDate, o: Overview): Accuracy {
-  if (!o.hasData || !state.imported) {
-    return { level: 'none', label: 'Нет данных', meaning: 'Без бэкапа MoneyManager приложение ничего не знает.', facts: [], filledMonths: 0 };
+  if (!state.imported) {
+    // D239: ручной старт — числа есть, но это оценка человека, и панель говорит именно это, а не «нет данных»
+    const m = manualStartOf(state);
+    if (!m.ready) return { level: 'none', label: 'Нет данных', meaning: 'Загрузи бэкап MoneyManager или заполни своё положение вручную.', facts: [], filledMonths: 0 };
+    const dateOf = state.manualAccounts.reduce<string | null>((acc, a) => (acc === null || a.balanceDate > acc ? a.balanceDate : acc), null);
+    const moneyAge = dateOf ? daysBetween(dateOf, today) : null;
+    const moneyFresh = moneyAge !== null && moneyAge >= 0 && moneyAge <= MANUAL_MONEY_FRESH_DAYS;
+    const lvl2 = m.levels[1]!.done;
+    const lvl3 = m.levels[2]!.done;
+    return {
+      level: 'low',
+      label: 'По твоей оценке',
+      meaning: 'Это не измерение, а то, что ты сам про себя сказал. Числа работают, но проверить их пока нечем.',
+      facts: [
+        { ok: false, text: 'Истории трат нет — «обычно уходит» взято из твоей оценки', fix: { text: 'Загрузить бэкап MoneyManager', href: '#/import' } },
+        {
+          ok: moneyFresh,
+          text: moneyAge === null ? 'Деньги на счетах не указаны' : moneyAge === 0 ? 'Деньги на счетах указаны сегодня' : `Деньги на счетах указаны ${moneyAge} дн. назад`,
+          ...(moneyFresh ? {} : { fix: { text: 'Обновить суммы на счетах', href: '#/manual' } }),
+        },
+        { ok: state.settings.incomeSchedule.length > 0, text: state.settings.incomeSchedule.length > 0 ? 'Доход задан' : 'Доход не задан', ...(state.settings.incomeSchedule.length ? {} : { fix: { text: 'Добавить доход', href: '#/manual' } }) },
+        { ok: lvl2, text: lvl2 ? 'Обязательные платежи указаны' : 'Обязательные платежи не указаны — «свободно» может быть завышено', ...(lvl2 ? {} : { fix: { text: 'Указать платежи', href: '#/manual/level2' } }) },
+        { ok: lvl3, text: lvl3 ? 'Траты разбиты по корзинам' : 'Траты одним числом — разбивка по корзинам сделает запас и прогноз точнее', ...(lvl3 ? {} : { fix: { text: 'Разбить траты', href: '#/manual/level3' } }) },
+      ],
+      filledMonths: 0,
+    };
   }
   const months = fullMonthsBefore(today, 6);
   const per = new Map<string, number>();

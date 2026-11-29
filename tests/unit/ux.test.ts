@@ -53,10 +53,13 @@ function complete(): AppState {
 }
 
 describe('шаги настройки', () => {
-  it('пустое состояние: первый шаг — импорт, он не сделан и ведёт на экран «Импорт»', () => {
+  it('пустое состояние: первый шаг не сделан и ведёт на ручное заполнение — бэкапа нет, но путь есть (D239)', () => {
     const steps = setupSteps(emptyState(), TODAY);
-    expect(steps[0]).toMatchObject({ id: 'import', done: false, action: { route: 'import' } });
+    expect(steps[0]).toMatchObject({ id: 'import', done: false, action: { route: 'manual' } });
+    expect(steps[0]!.title).toContain('вручную');
     expect(setupProgress(steps)).toEqual({ done: 0, total: steps.filter((s) => !s.optional).length });
+    // шагов про сам бэкап (счета «не учитывать», разметка) без бэкапа нет: размечать нечего
+    expect(steps.some((s) => s.id === 'classes')).toBe(false);
   });
 
   it('после импорта: импорт сделан; не сделаны ответ о счетах, разметка, доходы, накопления, цели', () => {

@@ -2,6 +2,7 @@
  * Экран «Обзор» как чистая функция: из состояния и даты — всё, что показывается.
  */
 import { applySpikes } from './spikes';
+import { manualSpendExplanation, manualStartOf, spendSource } from './manual-start';
 import { sub, sum, ZERO, type Money } from './money';
 import { addDays, fullMonthsBefore, monthKey, nextDayOfMonth, maxDate, type IsoDate, type MonthKey } from './date';
 import { day, formula, money, plural, step, type Explanation } from './explain';
@@ -203,12 +204,16 @@ export interface OverviewExtras {
 
 export function buildOverview(state: AppState, today: IsoDate, extras: OverviewExtras = {}): Overview {
   const data = state.imported ?? EMPTY_DATA;
-  const hasData = state.imported !== null;
+  const imported = state.imported !== null;
+  // D239: «есть данные» — это «есть из чего считать», а не «загружен бэкап». Иначе человек, заполнивший
+  // своё положение руками, видел пустое приложение: все шаги заперты, ступени нет, обычные траты 0.
+  const manual = manualStartOf(state);
+  const hasData = imported || manual.ready;
   const notices: Notice[] = [];
   const explanation: Explanation = [];
 
-  const reconcile = hasData ? reconcileAccounts(data) : null;
-  const classified = hasData ? classifyAll(data, state.settings.classification) : null;
+  const reconcile = imported ? reconcileAccounts(data) : null;
+  const classified = imported ? classifyAll(data, state.settings.classification) : null;
   // D175: ответы про всплески трат переводят их операции в «Больше не повторится»
   const classification = classified && state.settings.spikes ? { ...classified, ops: applySpikes(classified.ops, state.settings.spikes) } : classified;
   const obligations = state.obligations.map((o) => obligationStatus(o, data, today, { matchWindowDays: state.settings.matchWindowDays, manualMatches: state.manualMatches }));
@@ -235,7 +240,36 @@ export function buildOverview(state: AppState, today: IsoDate, extras: OverviewE
   const regular = baselineMonthly(classification?.ops ?? [], today, regularClassIds(reg, today), state.settings.baselineMonths, 'Регулярные траты', bWindow);
   // как в прогнозе — сумма медиан по каждому классу (D119): иначе «обычные траты» на «Обзоре» и в прогнозе — два разных числа
   const regularMedian = sum(regularClassIds(reg, today).map((c) => baselineMonthly(classification?.ops ?? [], today, c, state.settings.baselineMonths, undefined, bWindow).median));
-  const usualEarly = add(baseline.median, regularMedian);
+  // D239: есть оценка человека, есть записи — какое число главное, решает spendSource (записи точнее,
+  // но подменять молча нельзя: человек видит разницу и выбирает сам)
+  const spendPick = spendSource(state, baseline.median, baseline.months.length);
+  const baselineOut =
+    spendPick.from === 'manual'
+      ? {
+          ...baseline,
+          median: spendPick.value,
+          // шаги про медиану по записям выбрасываются: мы считаем не по ней, и рядом они только путают
+          explanation: [...manualSpendExplanation(manual), ...baseline.explanation.filter((x) => !x.code.startsWith('baseline.'))],
+          manual: true as const,
+        }
+      : baseline;
+  if (spendPick.ask) {
+    notices.push({
+      code: 'manual.compare',
+      level: 'warn',
+      text: `Ты оценивал траты в ${money(spendPick.ask.declared)}, по записям выходит ${money(spendPick.ask.measured)} — на ${Math.abs(spendPick.ask.diffPercent)}% ${spendPick.ask.diffPercent > 0 ? 'больше' : 'меньше'}. Какое число считать главным?`,
+      action: { route: 'manual', section: 'compare', label: 'Посмотреть' },
+    });
+  }
+  if (spendPick.offerManual) {
+    notices.push({
+      code: 'manual.offer',
+      level: 'info',
+      text: `Истории ${baseline.months.length === 0 ? 'ещё нет' : `${baseline.months.length} полн. мес.`} — этого мало, чтобы судить о тратах. Можно сказать самому, сколько уходит в месяц, и уточнить потом по записям`,
+      action: { route: 'manual', section: 'level1', label: 'Заполнить' },
+    });
+  }
+  const usualEarly = add(baselineOut.median, regularMedian);
   const nextIncome = nextIncomeDate(state.settings, today, mulDiv(usualEarly, WINDOW_INCOME_SHARE_PCT, 100));
   if (nextIncome.source === 'default') {
     explanation.push(step('overview.income_default', `Расписание доходов не задано: горизонт до следующего дохода принят ${state.settings.defaultIncomeHorizonDays} дн. (до ${day(nextIncome.date)})`, { date: nextIncome.date, level: 'warn' }));
@@ -256,9 +290,9 @@ export function buildOverview(state: AppState, today: IsoDate, extras: OverviewE
   // цели: суммы по правилам, дерево, превышения назначений
   // Платёж в месяц — по графику на 90 дней вперёд. Просроченные платежи (перенесены на сегодня) сюда не входят: это разовая задолженность, а не постоянная нагрузка (D213)
   const obligationsMonthly = mulDiv(sum(upcomingPayments(obligations, today, addDays(today, 90)).filter((u) => !u.overdue).map((u) => u.amount)), 1, 3);
-  const resolved = resolveGoalTargets(state.goals, baseline.median, state.settings.reserveMonths, {
-    essential: add(baseline.median, obligationsMonthly),
-    all: add(add(add(baseline.median, regularMedian), averageMonthly(classification?.ops ?? [], today, UNCHECKED_CLASS_ID, 12).monthly), obligationsMonthly),
+  const resolved = resolveGoalTargets(state.goals, baselineOut.median, state.settings.reserveMonths, {
+    essential: add(baselineOut.median, obligationsMonthly),
+    all: add(add(add(baselineOut.median, regularMedian), averageMonthly(classification?.ops ?? [], today, UNCHECKED_CLASS_ID, 12).monthly), obligationsMonthly),
   });
   // одна подушка (D172): свободные деньги в копилках — те, что не закреплены ни за какой целью, — засчитываются подушке, пока она не набрана
   const cushion = resolved.goals.find((g) => g.role === 'safety' && g.parentId === undefined && g.status === 'active' && !g.folder);
@@ -286,9 +320,9 @@ export function buildOverview(state: AppState, today: IsoDate, extras: OverviewE
   const tree = goalTree(resolved.goals, fundings, today, state.settings.horizonMonths);
   const balances = balancesFromPositions(capital.accounts);
   const overAssigned = overAssignment(fundings, balances, resolved.goals);
-  if (state.goals.length) explanation.push(...baseline.explanation, ...resolved.explanation);
+  if (state.goals.length) explanation.push(...baselineOut.explanation, ...resolved.explanation);
 
-  if (!hasData) notices.push({ code: 'import.missing', level: 'info', text: 'Данных пока нет: загрузи бэкап MoneyManager в «Ещё → Импорт»' });
+  if (!hasData) notices.push({ code: 'import.missing', level: 'info', text: 'Данных пока нет: загрузи бэкап MoneyManager или заполни своё положение вручную' });
   if (capital.unrated.length) notices.push({ code: 'currency.rate_missing', level: 'warn', text: `Счёт ${capital.unrated.map((a) => `«${a.title}» (${a.currency})`).join(', ')} не в тенге, курса нет — в капитал не входит. Укажи курс в «Ещё → Счета»` });
   if (reconcile && !reconcile.ok) notices.push({ code: 'reconcile.fail', level: 'error', text: `Сверка не сошлась по ${reconcile.accounts.filter((a) => a.status !== 'ok').length} счетам — цифры ниже неточны` });
   if (classification && !classification.complete) {
@@ -364,7 +398,7 @@ export function buildOverview(state: AppState, today: IsoDate, extras: OverviewE
   const days = Math.max(1, daysBetween(today, nextIncome.date));
   // не узнанные категории: в «обычно уходит» — по среднему за месяц, а не медианой как регулярные (D104)
   const unchecked = averageMonthly(classification?.ops ?? [], today, UNCHECKED_CLASS_ID, 12).monthly;
-  const usualMonthly = add(add(baseline.median, regularMedian), unchecked);
+  const usualMonthly = add(add(baselineOut.median, regularMedian), unchecked);
   // D174: «можно тратить» — это то, что останется после платежей И обычных трат до дохода, а не просто баланс минус платежи
   const usualUntilIncome = mulDiv(usualMonthly, 12 * days, 365);
   const canSpend = sub(sub(sub(spendNow, setAsideOnSpend), reserveUntilIncome), usualUntilIncome);
@@ -377,7 +411,7 @@ export function buildOverview(state: AppState, today: IsoDate, extras: OverviewE
   return {
     spend,
     today, hasData, reconcile, classification, capital, obligations, upcoming30, nextIncome, reserveUntilIncome, untilIncome, assigned, freeMoney,
-    baseline, goals: resolved.goals, goalTree: tree, overAssigned, balances, fundings, installments,
+    baseline: baselineOut, goals: resolved.goals, goalTree: tree, overAssigned, balances, fundings, installments,
     notices, explanation,
   };
 }

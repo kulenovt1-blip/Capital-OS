@@ -88,6 +88,29 @@ const POSITION_STATES: Record<string, () => AppState> = {
 
 export const STATES: Record<string, () => AppState> = {
   empty: () => emptyState(),
+  // D239: ручной старт — человек без истории заполнил своё положение сам
+  manual: () => {
+    const s = emptyState();
+    return {
+      ...s,
+      manualAccounts: [
+        { id: 'man-card', title: 'Карта', balance: tenge(250_000), balanceDate: TODAY, liquidity: { kind: 'instant' }, comment: '' },
+        { id: 'man-cash', title: 'Наличные', balance: tenge(30_000), balanceDate: TODAY, liquidity: { kind: 'instant' }, comment: '' },
+      ],
+      settings: {
+        ...s.settings,
+        incomeSchedule: [{ id: 'sal', title: 'Зарплата', dayOfMonth: 5, amount: tenge(200_000), kind: 'work' }],
+        manualStart: { monthlySpend: tenge(120_000), spendConfidence: 'rough', filledAt: TODAY },
+      },
+    };
+  },
+  // D239: ручной старт пустой — первый экран человека без истории
+  'manual-empty': () => emptyState(),
+  // D239: оценка и записи не сошлись — карточка сравнения
+  'manual-vs': () => {
+    const st = configured();
+    return { ...st, settings: { ...st.settings, manualStart: { monthlySpend: tenge(120_000), spendConfidence: 'rough', filledAt: TODAY } } };
+  },
   // D237: траты без категории — вопрос «это траты или правки баланса?»
   'no-cats': () => {
     const st = configured();
@@ -136,6 +159,7 @@ export const SCREENS: [string, string][] = [
   ['path', '#/path'], ['path-month', '#/path~path-month/2026-09-30'], ['pin', '#/prefs~pin'],
   ['recurring-loan', '#/debts~recurring-loan/ob-mortgage'], ['manual-flat', '#/accounts~manual/man-flat'],
   ['markup-uncat', '#/classes/uncategorized'],
+  ['manual', '#/manual'], ['manual-level2', '#/manual/level2'], ['manual-compare', '#/manual/compare'],
   ['reserve-info', '#/overview~reserve-info'], ['save-where', '#/forecast~save-where'], ['save-cat', '#/forecast~save-cat/cat-food'], ['a-to-b', '#/forecast~a-to-b'], ['to-date', '#/forecast~to-date'], ['cushion-fill', '#/goals~cushion-fill'],
   ['plan-job', '#/forecast~plan/job'], ['plan-payoff', '#/forecast~plan/payoff'], ['plan-study', '#/forecast~plan/study'], ['plan-inst', '#/forecast~plan/inst'], ['plan-inst-result', '#/forecast~plan/inst'], ['plan-own', '#/forecast~plan/own'], ['setaside-other', '#/income~setaside-other'], ['arrived-pick', '#/income~arrived-pick'], ['goal-laptop', '#/goals~goal/goal-laptop'],
 ];

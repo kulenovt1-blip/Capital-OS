@@ -325,8 +325,10 @@ function emptyState(): HTMLElement {
   return h(
     'div',
     { class: 'screen' },
-    hero('Можно тратить', '—', 'Загрузи бэкап MoneyManager — и здесь появится, сколько денег можно тратить до следующего дохода.'),
+    hero('Можно тратить', '—', 'Загрузи бэкап MoneyManager — или заполни своё положение сам, если истории ещё нет.'),
     h('button', { class: 'btn primary big wide', type: 'button', onclick: pickBackup }, 'Загрузить бэкап'),
+    // D239: второй равный путь для человека, который только начал вести учёт или ещё не начал
+    h('a', { class: 'btn big wide', href: '#/manual' }, 'Истории пока нет — заполнить вручную'),
     h('a', { class: 'btn big wide', href: '#/examples' }, 'Посмотреть на примере'),
     h('p', { class: 'one-line' }, 'Данные остаются на этом устройстве. Примеры — выдуманные люди: можно посмотреть, как всё выглядит.'),
     isSimpleMode(getState().settings) ? h('p', { class: 'one-line' }, 'Показано только главное. Полный режим — в «Ещё → Настройки».') : null,

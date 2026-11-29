@@ -20,6 +20,7 @@ import { maybeShowWhatsNew } from './whatsnew';
 import { renderMonths } from './screens/monthly';
 import { renderView } from './screens/view';
 import { renderImport } from './screens/import';
+import { renderManual } from './screens/manual';
 import { renderClasses } from './screens/classes';
 import { renderSetup } from './screens/setup';
 import { renderPosition } from './screens/position';
@@ -47,6 +48,8 @@ addRoute({ path: 'help', title: 'Как пользоваться', nav: 'more', 
 addRoute({ path: 'data', title: 'Данные', nav: 'more', parent: 'more', render: () => renderData() });
 addRoute({ path: 'prefs', title: 'Настройки', nav: 'more', parent: 'more', render: () => renderPrefs() });
 addRoute({ path: 'import', title: 'Импорт', nav: 'more', parent: 'data', render: (r) => renderImport(r) });
+// D239: ручной старт без истории — вход для человека, у которого ещё нет бэкапа
+addRoute({ path: 'manual', title: 'Заполнить вручную', nav: 'more', parent: 'more', render: (_r, sec) => renderManual(sec) });
 addRoute({ path: 'markup', title: 'Разметка', nav: 'more', parent: 'more', render: (r, sec) => renderClasses(r, sec) });
 addRoute({ path: 'accounts', title: 'Счета', nav: 'more', parent: 'more', render: (_r, sec) => renderAccounts(sec) });
 addRoute({ path: 'incomes', title: 'Доходы', nav: 'more', parent: 'more', render: () => renderIncomes() });

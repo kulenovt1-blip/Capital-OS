@@ -4,13 +4,13 @@
  * Слова без внутренних терминов; коды показателей (N1, V2…) на экране не показываются.
  */
 import { leftText, roadOf, roadHowOf, type RoadCond } from '../road';
-import { SAVING_CUT_PCT, savingOptions, routeTo, type ReserveTarget, LEVEL_NAMES, step, type Explanation, type PositionView } from '../../engine/index';
+import { SAVING_CUT_PCT, savingOptions, routeTo, add, manualStartNote, manualStartOf, type ReserveTarget, LEVEL_NAMES, step, type Explanation, type PositionView } from '../../engine/index';
 import { h } from '../dom';
 import { explainLink, registerExplain } from '../explain';
 import { act, getDemo, getState, today } from '../store';
 import { isSimpleMode } from '../../engine/index';
 import { WEAK_NONE_FROM, shownScore } from '../../engine/position/view';
-import { positionNow, reserveCtx, trust } from '../ctx';
+import { ov, positionNow, reserveCtx, trust } from '../ctx';
 import { fmt, fmtShort, info, monthTo, row, rows, sub } from '../ui';
 import { reserveRouteParts, setRouteTarget, ROUTE_PLAN_PREFIX } from './plan-how';
 import { defineSheet, sheetHref } from '../main';
@@ -545,7 +545,32 @@ export function renderPosition(): HTMLElement {
   const v = positionNow();
   const root = h('div', { class: 'screen' });
   if (v.status === 'no_data') {
-    root.append(h('div', { class: 'card stack' }, h('strong', null, 'Профиль пока не оценить'), h('p', { class: 'muted' }, 'Для оценки нужны операции из MoneyManager.'), h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап')));
+    const st = getState();
+    const m = manualStartOf(st);
+    // D239: ручной старт — ступени нет (она про поведение во времени, а его ещё не было), но показать
+    // то, что известно, можно: иначе человек, честно всё заполнивший, видит тупик с одной кнопкой
+    if (!st.imported && m.ready) {
+      const o = ov();
+      const monthly = add(o.spend.usualMonthly, o.spend.obligationsMonthly);
+      const months = monthly > 0 ? o.capital.gross / monthly : null;
+      root.append(
+        h('div', { class: 'card stack' },
+          h('strong', null, 'Ступень появится с историей'),
+          h('p', { class: 'muted' }, 'Ступень — про поведение во времени: откладываешь ли, растут ли долги, держится ли запас. По одной сегодняшней картинке этого не видно. Нужно хотя бы три месяца записей в MoneyManager.'),
+          h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап MoneyManager')),
+        sub('Что известно сейчас'),
+        rows([
+          row({ title: 'Всего денег', value: fmt(o.capital.gross) }),
+          row({ title: 'Обычные траты в месяц', sub: 'твоя оценка', value: fmt(o.spend.usualMonthly) }),
+          ...(o.spend.obligationsMonthly > 0 ? [row({ title: 'Обязательные платежи в месяц', value: fmt(o.spend.obligationsMonthly) })] : []),
+          ...(months !== null ? [row({ title: 'Если доход пропадёт', sub: 'денег хватит примерно на', value: `${months < 1 ? '< 1' : Math.floor(months)} мес.` })] : []),
+        ]),
+        h('p', { class: 'muted' }, manualStartNote(m)),
+        h('a', { class: 'btn wide', href: '#/manual' }, 'Уточнить мои числа'),
+      );
+      return root;
+    }
+    root.append(h('div', { class: 'card stack' }, h('strong', null, 'Профиль пока не оценить'), h('p', { class: 'muted' }, 'Для оценки нужны операции из MoneyManager — или заполни своё положение вручную.'), h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап'), h('a', { class: 'btn wide', href: '#/manual' }, 'Заполнить вручную')));
     return root;
   }
   if (v.status === 'needs_rate') {

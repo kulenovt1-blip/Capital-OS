@@ -53,6 +53,10 @@ const PLAN: [string, string[]][] = [
   ['rec-loan', ['recurring-loan', 'debts', 'overview', 'manual-flat']],
   // D237: вопрос про траты без категории — на «Раскладке трат», в «Требует внимания» и в шагах настройки
   ['no-cats', ['markup-uncat', 'markup', 'overview', 'setup', 'data']],
+  // D239: ручной старт — пустой, заполненный и момент сравнения с записями
+  ['manual-empty', ['overview', 'manual', 'setup']],
+  ['manual', ['manual', 'manual-level2', 'overview', 'position', 'goals', 'forecast', 'setup', 'data', 'more']],
+  ['manual-vs', ['manual-compare', 'overview', 'data']],
 ];
 const TRUST_SCREENS = new Set(['overview', 'goals', 'income', 'forecast', 'more']);
 
