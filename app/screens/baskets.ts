@@ -126,7 +126,8 @@ defineSheet('basket', (catId) => {
                     : b === 'oneoff' && curOneoff
                       ? `сейчас: ${ONEOFF_LABELS[curOneoff]}${curOneoff === 'until' && curDef?.endDate ? ` ${fmtDay(curDef.endDate)}` : ''}`
                       : BASKET_HINTS[b],
-                  value: picked || b === cur ? '✓' : undefined,
+                  // пока ждём второй ответ, у сохранённой корзины вместо галочки «сейчас»: две галочки подряд читались бы как два выбора
+                  value: picked ? '✓' : b === cur ? (asking ? 'сейчас' : '✓') : undefined,
                   cls: picked ? 'picked' : b === cur ? 'on' : '',
                   onClick: () => (b === 'oneoff' ? ((askOneoff = r.cat.id), refresh()) : void put(b)),
                 });

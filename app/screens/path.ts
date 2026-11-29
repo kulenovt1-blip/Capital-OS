@@ -67,7 +67,9 @@ function chart(points: HistoryPoint[]): HTMLElement | null {
     { name: 'Деньги на счетах', slot: 1, values: shown.map((p) => p.gross), short: 'деньги' },
     { name: 'Капитал', slot: 2, values: shown.map((p) => p.net), short: 'капитал' },
   ];
-  return h('div', { class: 'stack tight' }, lineChart(shown.map((p) => monthKey(p.date)), series, 'Деньги и капитал по месяцам', Math.min(720, Math.max(280, window.innerWidth - 32))));
+  // ширина — как на «Прогнозе»: внутри карточки, иначе подписи на концах линий обрезаются
+  const width = Math.min(720, document.documentElement.clientWidth - 56);
+  return h('section', { class: 'card' }, lineChart(shown.map((p) => monthKey(p.date)), series, 'Деньги и капитал по месяцам', width));
 }
 
 /** Подробности месяца: три числа и ступень, пересчитанная на эту дату (12 мс — считаем по нажатию, а не для всего ряда). */
