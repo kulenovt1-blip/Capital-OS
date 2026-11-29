@@ -1,18 +1,27 @@
 /** Общие элементы интерфейса поверх движка. */
-import { ALL_CLASSES, BEHAVIOR_LABELS, CLASS_LABELS, formatDateRu, formatKZT, isAllowedClass, parseKZT, type Explanation, type Liquidity, type Money, type Notice, type OpClass, type ClassDef } from '../engine/index';
+import { ALL_CLASSES, BEHAVIOR_LABELS, CLASS_LABELS, formatDateRu, formatKZT, HIDDEN_AMOUNT, isAllowedClass, parseKZT, type Explanation, type Liquidity, type Money, type Notice, type OpClass, type ClassDef } from '../engine/index';
+import { getState } from './store';
 import { h, infoButton, type Child } from './dom';
 import { HELP, type HelpKey } from './help-text';
 
 /** Сумма на экране — целые тенге (D77). Тиыны — только в сверке импорта и в «Как посчитано»: fmtExact. */
 export const roundTenge = (m: Money): Money => (Math.round(m / 100) * 100) as Money;
-export const fmt = (m: Money, sign = false): string => formatKZT(roundTenge(m), { sign });
-export const fmtExact = (m: Money, sign = false): string => formatKZT(m, { sign });
+
+/**
+ * Суммы спрятаны (D230): любое число денег на экране заменяется точками. Как в банковских приложениях — чтобы не светить
+ * деньги в метро или при чужом за плечом. Это не защита: данные лежат в браузере как лежали, и отладчик их покажет.
+ * Прячется только показ, поэтому проверка — здесь, в одной точке форматирования, а не в каждом экране.
+ */
+export const amountsHidden = (): boolean => getState().settings.hideAmounts === true;
+export const fmt = (m: Money, sign = false): string => (amountsHidden() ? HIDDEN_AMOUNT : formatKZT(roundTenge(m), { sign }));
+export const fmtExact = (m: Money, sign = false): string => (amountsHidden() ? HIDDEN_AMOUNT : formatKZT(m, { sign }));
 export const fmtDate = formatDateRu;
 /** «12.10» — короткая дата для подписей. */
 export const fmtDay = (d: string): string => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 const NB = '\u00a0';
 /** «2,69 млн ₸», «613 тыс ₸» — для прогноза. */
 export function fmtShort(m: Money): string {
+  if (amountsHidden()) return HIDDEN_AMOUNT;
   const t = m / 100;
   const a = Math.abs(t);
   const sign = t < 0 ? '−' : '';

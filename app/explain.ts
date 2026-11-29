@@ -2,7 +2,8 @@
  * «Как посчитано» в подэкране (D76): каждое число на экране воспроизводимо из объяснения движка.
  * Экран регистрирует источник объяснения, строка «Как посчитано ›» открывает его поверх экрана.
  */
-import { formatKZT, type Explanation } from '../engine/index';
+import { type Explanation } from '../engine/index';
+import { fmt } from './ui';
 import { h } from './dom';
 import { defineSheet, sheetHref } from './main';
 
@@ -29,7 +30,7 @@ function stepRow(s: Explanation[number]): HTMLElement {
     'div',
     { class: `row${s.level === 'warn' || s.level === 'error' ? ' bad' : ''}` },
     h('div', { class: 'main' }, h('div', { class: 'title' }, title), rest ? h('div', { class: 'rsub' }, rest.length > 160 ? `${rest.slice(0, 157)}…` : rest) : null),
-    s.amount !== undefined ? h('div', { class: 'val' }, formatKZT(s.amount)) : null,
+    s.amount !== undefined ? h('div', { class: 'val' }, fmt(s.amount)) : null,
   );
 }
 

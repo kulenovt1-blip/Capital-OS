@@ -3,7 +3,8 @@
  * Одна ось, линии 2px, легенда + подписи на концах, перекрестие с подсказкой, нулевая линия.
  * Цвета — слоты 1–3 валидированной категориальной палитры (CSS-переменные --series-N, светлая и тёмная тема).
  */
-import { formatKZT, formatMonthRu, type Money, type MonthKey } from '../engine/index';
+import { formatMonthRu, type Money, type MonthKey } from '../engine/index';
+import { amountsHidden, fmt } from './ui';
 import { h } from './dom';
 
 export interface Series {
@@ -23,6 +24,8 @@ function s<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, s
 }
 
 function compact(m: number): string {
+  // суммы спрятаны (D230) — числа на осях тоже: иначе масштаб денег виден по подписям
+  if (amountsHidden()) return '•••';
   const t = m / 100;
   const a = Math.abs(t);
   if (a >= 1_000_000) return `${(t / 1_000_000).toFixed(1).replace('.', ',')} млн`;
@@ -102,7 +105,7 @@ export function lineChart(months: MonthKey[], series: Series[], title: string, w
     cross.setAttribute('x2', String(x(i)));
     cross.setAttribute('visibility', 'visible');
     tip.hidden = false;
-    tip.replaceChildren(h('strong', null, formatMonthRu(months[i]!)), ...series.map((sr) => h('div', null, h('span', { class: `sw s${sr.slot}` }), `${sr.name}: ${formatKZT(sr.values[i] ?? (0 as Money))}`)));
+    tip.replaceChildren(h('strong', null, formatMonthRu(months[i]!)), ...series.map((sr) => h('div', null, h('span', { class: `sw s${sr.slot}` }), `${sr.name}: ${fmt(sr.values[i] ?? (0 as Money))}`)));
     const left = (x(i) / W) * r.width;
     tip.style.left = `${Math.min(Math.max(0, left - 90), r.width - 180)}px`;
   };
@@ -199,9 +202,9 @@ export function bandChart(months: MonthKey[], base: Money[], worse: Money[], bet
     tip.replaceChildren(
       ...[
         h('strong', null, formatMonthRu(months[i]!)),
-        betterSame ? null : h('div', null, `Лучше: ${formatKZT(better[i] ?? (0 as Money))}`),
-        h('div', null, h('span', { class: 'sw s1' }), `Так же: ${formatKZT(base[i] ?? (0 as Money))}`),
-        worseSame ? null : h('div', null, `Хуже: ${formatKZT(worse[i] ?? (0 as Money))}`),
+        betterSame ? null : h('div', null, `Лучше: ${fmt(better[i] ?? (0 as Money))}`),
+        h('div', null, h('span', { class: 'sw s1' }), `Так же: ${fmt(base[i] ?? (0 as Money))}`),
+        worseSame ? null : h('div', null, `Хуже: ${fmt(worse[i] ?? (0 as Money))}`),
       ].filter((x): x is HTMLElement => x !== null),
     );
     const left = (x(i) / W) * r.width;

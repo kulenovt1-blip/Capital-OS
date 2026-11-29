@@ -805,6 +805,21 @@ a.cap-tile .ct-sub, a.plan-cta .ct-sub { color: var(--muted); }
 .rd-node.far { background: var(--bg); border: 2px dashed var(--line-strong); color: var(--muted); }
 .rd-body { min-height: 38px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: calc(14px * var(--fz)); font-weight: 700; }
 .rd.here .rd-body { min-height: 40px; font-size: calc(16px * var(--fz)); font-weight: 800; }
+/* D231: экран входа по коду — поверх всего, приложение под ним не видно */
+.lock-screen { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg); }
+.lock-card { width: 100%; max-width: 360px; text-align: center; }
+.lock-card h1 { font-size: calc(22px * var(--fz)); margin: 0; }
+.lock-ic { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin: 0 auto; border-radius: 16px; background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary); }
+.pin-input { width: 100%; min-height: 52px; text-align: center; letter-spacing: 0.4em; font-size: calc(22px * var(--fz)); }
+.pin-err { color: var(--bad); margin: 0; }
+body.locked > #app, body.locked > nav { display: none; }
+
+/* D230: «спрятать суммы» — кнопка в шапке, рядом со значком доверия */
+.eye-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-left: auto; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--muted); cursor: pointer; flex: none; }
+.eye-btn:active { background: var(--line); }
+.eye-btn.on { color: var(--primary); }
+.ttl-row .eye-btn + .trust { margin-left: 8px; }
+
 /* D222: пройденные ступени — ссылка в «Пройденный путь» */
 a.rd-link { color: inherit; text-decoration: none; min-height: 44px; }
 a.rd-link:active { opacity: 0.6; }
