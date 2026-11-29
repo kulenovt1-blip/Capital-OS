@@ -6,7 +6,7 @@
 import { h } from './dom';
 import { CAPABILITIES, LATEST_RELEASE, shouldShowWhatsNew, type Slide } from './whatsnew-data';
 import { iconSvg } from './icons';
-import { getHealth, getState, update } from './store';
+import { getDemo, getHealth, getState, update } from './store';
 import { modeTour, noteWhatsNewShown } from './tours';
 
 export { iconSvg };
@@ -118,6 +118,9 @@ let tried = false;
 /** При запуске: если вышло обновление, один раз показать «Что нового». Отметка ставится сразу — повторно окно не всплывёт. */
 export function maybeShowWhatsNew(): void {
   if (tried) return;
+  // в примере окно не всплывает и «показано» не отмечается: человек смотрит чужую жизнь, новости приложения подождут выхода
+  // (находка 3 аудита 11). `tried` не ставим, чтобы после выхода из примера окно всё-таки показалось.
+  if (getDemo()) return;
   tried = true;
   const st = getState();
   if (st.settings.whatsNewSeen === LATEST_RELEASE.id || getHealth().mode !== 'ok') return;

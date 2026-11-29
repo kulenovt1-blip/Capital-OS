@@ -3,10 +3,10 @@
  * и сколько из них в копилках. Подушка одной строкой, платежи, «Требует внимания»; капитал и счета — в «Подробнее».
  */
 import { monthlyCard } from './monthly';
-import { addDays, arrivedIncomes, buildSimInput, expensePart, cushionStatus, spendGap, mulDiv, type Money, detectNewIncomes, flattenTree, lockedByDate, dataFreshness, type Overview } from '../../engine/index';
+import { addDays, arrivedIncomes, buildSimInput, expensePart, cushionState, cushionStatus, spareSavings, spendGap, mulDiv, type Money, detectNewIncomes, flattenTree, lockedByDate, dataFreshness, type Overview } from '../../engine/index';
 import { h } from '../dom';
 import { pickBackup } from './import';
-import { act, getState, today } from '../store';
+import { act, getDemo, getState, today } from '../store';
 import { badAccounts, ov, positionNow, progress, reserveCtx } from '../ctx';
 import { firstStepOf, roadOf } from '../road';
 import { unassignedSavings } from '../../engine/index';
@@ -155,17 +155,6 @@ export function heroBlock(o: Overview): HTMLElement {
   return hero(label, fmtShort(sp.canSpend), subline, { extra: h('div', { class: 'stack tight' }, spareLine, h('a', { class: 'link', href: sheetHref('explain', 'overview') }, 'Как посчитано ›')) });
 }
 
-/**
- * Свободное в копилках сверх подушки (D219): не закреплено ни за одной целью и больше суммы подушки (без подушки — трёх обычных месяцев).
- * 0 — если это меньше одного обычного месяца трат: тогда это и есть подушка, говорить «трать» нельзя.
- */
-export function spareSavings(o: Overview): Money {
-  const free = unassignedSavings(o);
-  const n = cushionNode(o);
-  const cushion = n ? n.goal.targetMin : ((o.spend.usualMonthly * 3) as Money);
-  const spare = free - cushion;
-  return (spare >= o.spend.usualMonthly && o.spend.usualMonthly > 0 ? spare : 0) as Money;
-}
 
 /** Истории меньше 3 полных месяцев — числа приблизительные (шаг 4 аудита, D105). */
 export function historyNote(o: Overview): HTMLElement | null {
@@ -187,6 +176,8 @@ export function freshnessNote(): HTMLElement | null {
     : `Данные загружены ${fmtDay(st.importedAt!)}, ${ago} назад. Если с тех пор были траты, загрузи свежий бэкап ›`);
 }
 
+
+/** Цель «Подушка» верхнего уровня, если она заведена. */
 const cushionNode = (o: Overview) => flattenTree(o.goalTree).find((x) => x.goal.role === 'safety' && x.goal.parentId === undefined && x.goal.status === 'active');
 
 /**
@@ -339,7 +330,8 @@ export function decisionRow(items: ReturnType<typeof attentionItems>, progressNo
     'details',
     { class: 'fold', 'data-key': 'overview:decisions' },
     h('summary', null, `Нужно решение · ${n}`),
-    h('div', { class: 'stack' }, income, attention(items, progressNow)),
+    // шкала настройки — про настройку приложения под человека, в примере её прятать (находка 3 аудита 11)
+    h('div', { class: 'stack' }, income, attention(items, getDemo() ? undefined : progressNow)),
   );
 }
 

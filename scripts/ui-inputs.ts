@@ -64,15 +64,28 @@ await put(page, serializeState(STATES.configured(), TODAY));
 // ── A. «О тебе» убран вместе с независимостью (D216) ──
 
 // ── B. жильё: заблокировано на срок, вопрос про кредит ──
-const readSpendable = async () => {
-  const t = await body();
-  const m = t.match(/Доступно в течение месяца[\s\S]*?(−?\d[\d ]*) ₸/);
-  return m ? digits(m[1]!) : null;
+/**
+ * Сумма в строке с таким названием. Раньше здесь читалась строка «Доступно в течение месяца» — её на экранах больше нет
+ * (редизайн 19–20.11), поэтому B2, B3 и B5 падали на несуществующей подписи, а B5 вдобавок сравнивал капитал сам с собой.
+ * Теперь проверяется то же правило D149 по нынешним подписям: имущество растит «Всего капитал», но не деньги на счетах.
+ */
+const readRow = async (label: string) => {
+  const t = (await body()).replace(/\u00a0/g, ' ');
+  // на «Обзоре» суммы короткие: «764 тыс ₸», «30,0 млн ₸»
+  const m = new RegExp(`${label}[\\s\\S]{0,120}?(−?\\d[\\d ]*(?:,\\d+)?)\\s*(тыс|млн|млрд)?\\s*₸`).exec(t);
+  if (!m) return null;
+  const mul = m[2] === 'тыс' ? 1e3 : m[2] === 'млн' ? 1e6 : m[2] === 'млрд' ? 1e9 : 1;
+  return Math.round(Number(m[1]!.replace(/ /g, '').replace('−', '-').replace(',', '.')) * mul);
+};
+/** Деньги на счетах с «Обзора» — то, чем человек реально распоряжается (имущество сюда не входит, D218). */
+const readOnHand = async () => {
+  await open('#/overview');
+  return readRow('Всего на счетах');
 };
 {
   await open('#/position');
   const before = await totalCapital();
-  const spendBefore = (await readSpendable()) ?? before;
+  const onHandBefore = await readOnHand();
   await open('#/accounts~manual/new');
   await page.locator('#manual-form input[name=title]').fill('Квартира');
   await page.locator('#manual-form input[name=balance]').fill('30000000');
@@ -89,9 +102,10 @@ const readSpendable = async () => {
   await open('#/position');
   const after = await totalCapital();
   check('B2. «Всего капитал» вырос ровно на 30 млн', after - before === 30_000_000, `${before} → ${after}`);
-  const spendAfter = await readSpendable();
-  check('B2. появилась строка «Доступно в течение месяца»', spendAfter !== null);
-  check('B3. «Доступно в течение месяца» от жилья не выросли', spendAfter !== null && spendAfter <= spendBefore + 1, `${spendBefore} → ${spendAfter}`);
+  const onHandAfter = await readOnHand();
+  await open('#/overview');
+  check('B2. появилась строка «Имущество» на 30 млн', (await readRow('Имущество')) === 30_000_000, String(await readRow('Имущество')));
+  check('B3. деньги на счетах от жилья не выросли', onHandBefore !== null && onHandAfter === onHandBefore, `${onHandBefore} → ${onHandAfter}`);
 
   // повторное сохранение того же жилья вопроса не возвращает (спрашиваем один раз)
   await open('#/rare/manual');
@@ -104,17 +118,17 @@ const readSpendable = async () => {
 // ── B5. жильё со сроком «Сразу» — не деньги (D149, решение владельца 10.11) ──
 {
   await open('#/position');
-  const spendBefore = (await readSpendable()) ?? (await totalCapital());
   const totalBefore = await totalCapital();
+  const onHandBefore = await readOnHand();
   await open('#/accounts~manual/new');
   await page.locator('#manual-form input[name=title]').fill('Гараж');
   await page.locator('#manual-form input[name=balance]').fill('5000000');
   await page.getByRole('radio', { name: 'Жильё, машина, закрытое' }).click();
   await submit('manual-form');
   if ((await page.locator('[role=dialog]').count()) === 1) await page.getByRole('button', { name: 'Нет', exact: true }).click();
+  const onHandAfter = await readOnHand();
   await open('#/position');
-  const spendAfter = (await readSpendable()) ?? (await totalCapital());
-  check('B5. жильё со сроком «Сразу» не вошло в «потратить»', spendAfter <= spendBefore + 1, `${spendBefore} → ${spendAfter}`);
+  check('B5. жильё со сроком «Сразу» не вошло в деньги на счетах', onHandBefore !== null && onHandAfter === onHandBefore, `${onHandBefore} → ${onHandAfter}`);
   check('B5. но в «Всего капитал» вошло', (await totalCapital()) - totalBefore === 5_000_000);
   await open('#/overview');
   const ov = await body();

@@ -2,6 +2,14 @@
 <html lang="ru">
   <head>
     <meta charset="utf-8" />
+    <!--
+      Приложение ничего никуда не отправляет и ничего не грузит со стороны, поэтому политика строгая (находка 6 аудита 11):
+      всё только со своего адреса. 'unsafe-inline' оставлен лишь для стилей — ширины полосок задаются атрибутом style.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'sha256-nMNN10feJ+xplNPk/HbfrRDCwl9c7QwPzvKCHjyGzjY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#edf1f2" />
     <meta name="description" content="Capital OS — личный инструмент для решений о деньгах. Данные не покидают устройство." />
