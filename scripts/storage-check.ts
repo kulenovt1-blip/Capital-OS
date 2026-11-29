@@ -27,6 +27,18 @@ const check = (name: string, ok: boolean, detail = '') => {
   console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`);
   if (!ok) failed++;
 };
+/**
+ * Закрыть окно «Что нового», если оно всплыло: оно появляется на старом состоянии (которое и проверяется в D и E)
+ * и перехватывает нажатия — из-за этого проверка падала с таймаутом, а не из-за защиты данных.
+ */
+const closePopup = async (page) => {
+  const x = page.locator('.modal-back .m-close');
+  if (await x.count()) {
+    await x.first().click();
+    await page.waitForTimeout(300);
+  }
+};
+
 const idbKeys = (page) =>
   page.evaluate(() => new Promise((res) => {
     const r = indexedDB.open('capital-os', 1);
@@ -133,6 +145,7 @@ let rawBefore = '';
   await page.waitForTimeout(500);
   check('D: приложение открылось', await page.locator('nav.bn').isVisible());
   check('D: копия до переноса отложена', (await idbGet(page, 'state.before-simple')) === legacy);
+  await closePopup(page);
   await page.getByRole('link', { name: '＋ Папка' }).click();
   await page.locator('#goal-new-form input[name=title]').fill('Проверка');
   await page.getByRole('button', { name: 'Создать папку' }).click();
