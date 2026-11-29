@@ -436,6 +436,16 @@ body.lock #toast { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 @media (min-width: 900px) { body.lock { padding-left: 0; } body.lock .sticky-bar { left: 0; } body.lock #toast { left: 12px; } }
 .row.on .title { font-weight: 800; }
 .row .main a { color: inherit; }
+/* D221: выбрано нажатием, но ещё не сохранено — ждём ответа на второй вопрос. Видно сразу, до пересчёта. */
+.row.picked { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.row.picked .title { font-weight: 800; color: var(--primary); }
+.row.picked .val { color: var(--primary); }
+.row.picked .rsub { color: var(--primary); }
+/* Следующий вопрос цепочки: выезжает снизу и подписан, какой он по счёту. */
+.rise-in { animation: rise 0.22s var(--ease); }
+.ask-step { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ask-step .ask-done { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: calc(13px * var(--fz)); font-weight: 800; color: var(--primary); background: color-mix(in srgb, var(--primary) 15%, transparent); }
+.ask-step .ask-count { font-size: calc(13px * var(--fz)); color: var(--muted); font-weight: 700; }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .file-btn { position: relative; }
 .file-btn:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
