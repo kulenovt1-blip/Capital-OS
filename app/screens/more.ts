@@ -1,6 +1,6 @@
 /** «Ещё»: что ждёт внимания → главное действие → мои данные → приложение. */
 import { h } from '../dom';
-import { getState, today } from '../store';
+import { getDemo, getState, today } from '../store';
 import { ov, progress, steps } from '../ctx';
 import { fmt, fmtDay, nWord, row, rows, sub, toggle } from '../ui';
 import { act } from '../store';
@@ -39,7 +39,11 @@ export function renderMore(): HTMLElement {
   const markup = o.hasData && essentialMarkupMissing(o);
   // «Требует внимания» (D193): цветная точка и короткая фраза; объяснение — на экране, куда ведёт строка
   const att = (title: string, href: string, level: 'warn' | 'bad', value?: string) => row({ title, href, value, lead: h('span', { class: `adot ${level}`, 'aria-hidden': 'true' }) });
-  const attention = [
+  // В примере «Требует внимания» молчит целиком: все эти строки — про настройку своих данных и копию своих данных,
+  // а на экране чужая выдуманная жизнь (находка 3 аудита 11).
+  const attention = getDemo()
+    ? []
+    : ([
     reconcileBad ? att('Сверка не сошлась', '#/data', 'bad') : null,
     bakRem.show ? att(st.lastBackupAt ? 'Пора сохранить копию' : 'Сохрани копию — её ещё нет', '#/backup', bakRem.level === 'bad' ? 'bad' : 'warn') : null,
     setupOpen ? att('Настройка', '#/setup', 'warn', o.hasData ? `${p.done} из ${p.total}` : 'начать') : null,
@@ -47,7 +51,7 @@ export function renderMore(): HTMLElement {
     accountsWait ? att('Подтверди счета', '#/accounts', 'warn') : null,
     noIncome ? att('Укажи доходы', '#/incomes', 'warn') : null,
     found ? att('Найден долг — проверь', '#/debts', 'warn', String(found)) : null,
-  ].filter(Boolean) as HTMLElement[];
+      ].filter(Boolean) as HTMLElement[]);
   void bak;
   return h(
     'div',

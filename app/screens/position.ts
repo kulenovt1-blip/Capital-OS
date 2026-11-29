@@ -236,8 +236,8 @@ function needLine(n: number): string {
 }
 
 /**
- * «План» (D217; раньше «Твоя дорога»): пройденные ступени строкой, «ты здесь», следующая ступень. Над условиями — шкала общей оценки
- * (не галочка: её нельзя «выполнить»), ниже — условия-факты с цифрами и одна кнопка «Как дойти». Всё из `roadOf`.
+ * «План» (D217; раньше «Твоя дорога»): пройденные ступени строкой, «ты здесь», следующая ступень. Сначала условия-факты с цифрами,
+ * под ними — шкала общей оценки (не галочка: её нельзя «выполнить»), затем одна кнопка «Как дойти». Всё из `roadOf`.
  */
 function roadBlock(v: PositionView): HTMLElement | null {
   const m = roadOf(v);
@@ -281,8 +281,10 @@ function roadBlock(v: PositionView): HTMLElement | null {
         h('div', { class: 'rd-card' },
           h('div', { class: 'rd-name' }, m.next.name),
           m.next.conds.length ? h('div', { class: 'rd-sub' }, needLine(m.next.conds.length)) : null,
-          gauge,
+          // условия сразу под строкой «нужно одно условие», оценка — под ними (находка 2 аудита 11):
+          // раньше первым пунктом шла шкала «7 из 100», и «одно условие» противоречило двум видимым пунктам
           m.next.conds.length ? h('div', { class: 'rd-conds' }, ...m.next.conds.map(cond)) : null,
+          gauge,
           planned ? h('div', { class: 'okline' }, `В плане: «${planned.title}»`) : null,
           h('a', { class: 'btn wide', href: sheetHref('road-how'), onclick: open }, 'Как дойти'),
         ),

@@ -715,6 +715,29 @@ export function spendGap(sp: { canSpend: Money; inSavings: Money; locked: readon
   return { gap, savings, covered: savings >= gap };
 }
 
+/**
+ * Подушка как состояние, а не как цель (решение владельца 12.11: подушка одна, свободные деньги в копилках считаются ею сами).
+ * Цель заведена — её сумма и её прогресс; не заведена — три обычных месяца, а деньги на неё — свободное в копилках (D219).
+ * Одна функция на «Обзор» и «Цели»: иначе экраны расходятся — у Олжаса рядом стояли «сверх подушки 7,43 млн» и «Создать подушку»
+ * (находка 1 аудита 11).
+ */
+export function cushionState(o: Overview): { target: Money; progress: Money; ready: boolean; own: boolean } {
+  const n = flattenTree(o.goalTree).find((x) => x.goal.role === 'safety' && x.goal.parentId === undefined && x.goal.status === 'active');
+  const target = n ? n.goal.targetMin : ((o.spend.usualMonthly * 3) as Money);
+  const progress = n ? n.progress : unassignedSavings(o);
+  return { target, progress, ready: target > 0 && progress >= target, own: !!n };
+}
+
+/**
+ * Свободное в копилках сверх подушки (D219): не закреплено ни за одной целью и больше суммы подушки.
+ * 0 — если это меньше одного обычного месяца трат: тогда это и есть подушка, говорить «трать» нельзя.
+ */
+export function spareSavings(o: Overview): Money {
+  const c = cushionState(o);
+  const spare = c.progress - c.target;
+  return (spare >= o.spend.usualMonthly && o.spend.usualMonthly > 0 ? spare : 0) as Money;
+}
+
 /** Состояние подушки для показа (D103): нет подушки, сумму не посчитать (нет данных о тратах), набрана, копится. */
 export function cushionStatus(n: { goal: Goal; progress: Money } | undefined): 'none' | 'unknown' | 'ready' | 'saving' {
   if (!n) return 'none';

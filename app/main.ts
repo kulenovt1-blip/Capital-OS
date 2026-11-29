@@ -7,7 +7,7 @@
 import { initInstall } from './install';
 import './styles.css';
 import { h, clear, hideToast, type Child } from './dom';
-import { getHealth, getState, loadState, subscribe, today } from './store';
+import { getDemo, getHealth, getState, loadState, subscribe, today } from './store';
 import { recoveryScreen, storageBanner } from './recovery';
 import { demoBanner } from './screens/examples';
 import { trust } from './ctx';
@@ -202,12 +202,16 @@ function dateLine(): string {
  */
 /** Значку доверия есть что сказать (жёлтый или красный): такой значок ничем не заменяется, даже в простом режиме. */
 export function trustNeedsAttention(): boolean {
+  // в примере нечему требовать внимания: данные выдуманные, и сверять их не с чем (находка 3 аудита 11)
+  if (getDemo()) return false;
   const t = trust();
   const a = accuracyNow();
   return t.level === 'bad' || t.level === 'warn' || (a.level === 'low' || a.level === 'mid');
 }
 
 export function trustChip(): HTMLElement {
+  // «Точность: низкая» и «нет остатка для сверки» — про выдуманные данные примера, а не про деньги человека: в примере молчим
+  if (getDemo()) return h('a', { class: 'trust', href: sheetHref('trust'), 'aria-label': 'Доверие к цифрам: пример' }, h('span', { class: 'td' }), h('span', null, 'Пример'));
   const t = trust();
   const a = accuracyNow();
   const lowAcc = t.level !== 'bad' && (a.level === 'low' || a.level === 'mid');

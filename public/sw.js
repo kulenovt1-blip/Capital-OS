@@ -1,5 +1,5 @@
 // Service worker: кэш оболочки приложения для работы без сервера. Данные пользователя — в IndexedDB, сюда не попадают.
-const CACHE = 'capital-os-v3';
+const CACHE = 'capital-os-v4';
 // файл, присланный через «Поделиться → Capital OS» (D183): лежит здесь, пока страница импорта его не заберёт
 const SHARE = 'capital-os-share';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];

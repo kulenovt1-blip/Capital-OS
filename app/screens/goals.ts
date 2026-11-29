@@ -16,7 +16,7 @@ import { explainLink, registerExplain } from '../explain';
 import { forecastNow, ov, positionNow, verdicts } from '../ctx';
 import { roadOf } from '../road';
 import { setRouteTarget } from './plan-how';
-import { isSimpleMode } from '../../engine/index';
+import { cushionState, isSimpleMode } from '../../engine/index';
 import { simpleHint } from '../modehint';
 import { iconBox, tile, tiles } from '../tiles';
 
@@ -383,14 +383,34 @@ function goalTile(n: GoalNode, vd: ReturnType<typeof verdicts>): HTMLElement {
 }
 
 function cushionCard(n: GoalNode | undefined): HTMLElement {
-  // подушки нет — карточка-действие со значком и кнопкой (D193), а не серая строка «создать»
-  if (!n)
+  // Подушки как цели нет — показываем её состояние, а не зовём создавать: по решению 12.11 подушка одна и свободные деньги
+  // в копилках считаются ею сами. Раньше здесь всегда было «Создать подушку» — и у человека с запасом на 11 месяцев тоже,
+  // хотя «Обзор» рядом писал «7,43 млн в копилках сверх подушки» (находка 1 аудита 11). Числа берём из `cushionState` — общей с «Обзором».
+  if (!n) {
+    const c = cushionState(ov());
+    // трат не видно — посчитать сумму подушки нечем: остаётся карточка-действие (D193)
+    if (c.target <= 0)
+      return h(
+        'section',
+        { class: 'act-card col', 'data-tour': 'cushion' },
+        h('div', { class: 'ac-row' }, iconBox('shield'), h('div', { class: 'ac-main' }, h('strong', null, 'Подушка'), h('div', { class: 'ct-sub' }, 'запас на 3 месяца, если доход пропадёт'))),
+        h('a', { class: 'btn primary wide', href: sheetHref('cushion') }, 'Задать сумму'),
+      );
+    const ratio = Math.max(0, Math.min(1, c.progress / c.target));
     return h(
-      'section',
-      { class: 'act-card col', 'data-tour': 'cushion' },
-      h('div', { class: 'ac-row' }, iconBox('shield'), h('div', { class: 'ac-main' }, h('strong', null, 'Подушка'), h('div', { class: 'ct-sub' }, 'запас на 3 месяца, если доход пропадёт'))),
-      h('a', { class: 'btn primary wide', href: sheetHref('cushion') }, 'Создать подушку'),
+      'div',
+      { class: 'gcard', 'data-tour': 'cushion' },
+      h(
+        'a',
+        { class: 'gh', href: sheetHref('cushion') },
+        h('span', { class: 'gt' }, 'Подушка · 3 обычных месяца'),
+        c.ready ? h('span', { class: 'ok' }, 'набрана') : h('span', { class: 'gs' }, `осталось ${fmt((c.target - c.progress) as Money)}`),
+      ),
+      h('span', { class: 'dbar', 'aria-hidden': 'true' }, h('span', { class: 'dfill', style: `width:${Math.round(ratio * 100)}%` })),
+      h('div', { class: 'gs' }, c.ready ? `нужно ${fmt(c.target)}, свободно в копилках ${fmt(c.progress)}` : `${fmt(c.progress)} из ${fmt(c.target)}`),
+      h('div', { class: 'gs' }, 'Свободные деньги в копилках считаются подушкой сами · ', h('a', { href: sheetHref('cushion') }, 'задать свою сумму ›')),
     );
+  }
   const g = n.goal;
   const months = g.targetRule ? `${g.targetRule.months ?? getState().settings.reserveMonths} мес.` : 'своя сумма';
   // сумма по правилу, а данных о тратах нет — не «0 из 0», а честно «пока не посчитать» (D103)
