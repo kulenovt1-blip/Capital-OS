@@ -158,7 +158,7 @@ describe('ограничители и G', () => {
   });
   const inputs = (reserveEssentialMonths: number, netLiquid = 0, needLifestyle = 200): IndicatorInputs => ({
     needEssential: 100, needLifestyle, liquid: netLiquid, netLiquid, net: 0, debtTotal: 0, secured: null, obligationsMonthly: 0, incomeMonthly: 0, manualIncomeMonthly: 0,
-    reserveEssentialMonths, reserveLifestyleMonths: 0, troughNet: 0,
+    reserveEssentialMonths, reserveLifestyleMonths: 0, troughNet: 0, savingRate: null,
   });
   const src = (monthly: number, endsWithin6m: boolean, status: 'P' | 'T' | 'X' | 'I' = 'P') => ({ status, monthly, volume: monthly * 12, endsWithin6m });
   it('«нет запаса»: меньше 1 месяца необходимых — да, ровно 1 — нет', () => {
@@ -190,7 +190,7 @@ describe('ограничители и G', () => {
 describe('интервалы неизвестного: арифметика', () => {
   const ctx = (over: Partial<BoundsContext> = {}): BoundsContext => ({
     income: [400, 400, 400, 400, 400, 400, 400, 400], expense: [260, 260, 260, 260, 260, 260, 260, 260], free: [140, 140, 140, 140, 140, 140, 140, 140],
-    netNowConfirmed: 1000, netAgoConfirmed: [1000, 860, 720, 580, 440, 300, 160], needLifestyle: 260, needEssential: 200, netLiquid: 600, incomeMonthly: 400, v1CapMonths: 24, ...over,
+    netNowConfirmed: 1000, netAgoConfirmed: [1000, 860, 720, 580, 440, 300, 160], needLifestyle: 260, needEssential: 200, netLiquid: 600, incomeMonthly: 400, v1CapMonths: 24, troughNet: 0, reliableVolume: 0, ...over,
   });
   it('какие показатели скрывает тип неизвестного', () => {
     expect(MASKS.hist2).toEqual(['N2', 'V1', 'V2', 'V3', 'V4']);
@@ -226,7 +226,7 @@ describe('интервалы неизвестного: арифметика', ()
 describe('интервалы неизвестного: F1–F4 и «нет долгов»', () => {
   const ctx: BoundsContext = {
     income: [400, 400, 400, 400, 400, 400], expense: [260, 260, 260, 260, 260, 260], free: [140, 140, 140, 140, 140, 140],
-    netNowConfirmed: 0, netAgoConfirmed: [0, 0, 0, 0, 0, 0, 0], needLifestyle: 260, needEssential: 200, netLiquid: 600, incomeMonthly: 400, v1CapMonths: 24,
+    netNowConfirmed: 0, netAgoConfirmed: [0, 0, 0, 0, 0, 0, 0], needLifestyle: 260, needEssential: 200, netLiquid: 600, incomeMonthly: 400, v1CapMonths: 24, troughNet: 0, reliableVolume: 0,
   };
   it('нет прогноза: F1 от max(0, запас − 15,6 мес.) до запас + маржа; запас 3 мес., маржа 1 → [0; 58,3]', () => {
     const b = boundsFor('noForecast', ctx);

@@ -8,6 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { emptyState } from '../../engine/state';
+import type { Money } from '../../engine/money';
 import { borderOf, heldText, positionViewOf, l4Warnings, DIRECTION_NAMES, INDICATOR_LABELS, type PositionView } from '../../engine/position/view';
 import { levelFromIndicators } from '../../engine/position/level';
 import { computeIndicators } from '../../engine/position/indicators';
@@ -195,7 +196,7 @@ describe('С2 (D159): сверка не сошлась — уровень пре
   it('расхождение на 1 тиын в одном счёте: reconcileOk = false, preliminary = true; при совпадении — как обычно', () => {
     const st = build(SPECS2[1]!);
     const acc0 = st.imported!.accounts.find((a) => !a.removed)!;
-    const good = { ...st, imported: { ...st.imported!, reportedBalances: Object.fromEntries(st.imported!.accounts.map((a) => [a.id, computeBalances(st.imported!.operations).get(a.id) ?? 0])) as never } };
+    const good = { ...st, imported: { ...st.imported!, reportedBalances: Object.fromEntries(st.imported!.accounts.map((a) => [a.id, computeBalances(st.imported!.operations).get(a.id) ?? 0])) as Record<string, Money> } };
     const bad = { ...good, imported: { ...good.imported!, reportedBalances: { ...good.imported!.reportedBalances, [acc0.id]: ((good.imported!.reportedBalances[acc0.id] ?? 0) + 1) as never } } };
     expect(view(good).reconcileOk).toBe(true);
     expect(view(bad).reconcileOk).toBe(false);

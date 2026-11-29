@@ -16,6 +16,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { emptyState, type AppState } from '../../engine/state';
+import type { Money } from '../../engine/money';
 import { setCategoryClass } from '../../engine/classify';
 import { mergeAccountSettings } from '../../engine/settings';
 import { createGoal, type Goal } from '../../engine/goals';
@@ -630,7 +631,7 @@ describe('«Где можно сэкономить» (D116)', () => {
 });
 
 describe('«Из А в Б» (D117)', () => {
-  const withCut = (st: AppState, perMonth: number): AppState => ({ ...st, settings: { ...st.settings, plannedEvents: [...st.settings.plannedEvents, cutEvent('r', '2026-12-01', perMonth)] } });
+  const withCut = (st: AppState, perMonth: Money): AppState => ({ ...st, settings: { ...st.settings, plannedEvents: [...st.settings.plannedEvents, cutEvent('r', '2026-12-01', perMonth)] } });
   const reaches = (st: AppState, id: string, by: string): boolean => {
     const d = baseForecast(st, TODAY, 36).goalDates[id] ?? null;
     return d !== null && d <= by;
@@ -650,7 +651,7 @@ describe('«Из А в Б» (D117)', () => {
     const need = r.levers.perMonth!;
     expect(need).toBeGreaterThan(0);
     expect(reaches(withCut(s, need), 'base', '2027-03')).toBe(true);
-    expect(reaches(withCut(s, need - 50_000), 'base', '2027-03')).toBe(false);
+    expect(reaches(withCut(s, (need - 50_000) as Money), 'base', '2027-03')).toBe(false);
   });
 
   it('не успеть никак (месяц, а нужна вся подушка): рычаг «в месяц» — null; «поставить выше» считает, что получат остальные', () => {

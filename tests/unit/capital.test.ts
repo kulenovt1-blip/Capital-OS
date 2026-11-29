@@ -134,8 +134,8 @@ describe('капитал брутто, обязательства, нетто, �
   it('ручной долг + долг из операций → предупреждение о возможном двойном учёте (D16)', () => {
     const data = D();
     const debt = makeInstallment({ id: 'ob-debt', kind: 'debt', title: 'Долг другу', owner: 'self', remaining: tenge(10_000), remainingAsOf: '2026-10-01', payment: tenge(10_000), firstDate: '2026-12-01' });
-    const inp = input(data);
-    inp.obligations.push(obligationStatus(debt, data, TODAY, { matchWindowDays: 15 }));
+    const base = input(data);
+    const inp = { ...base, obligations: [...base.obligations, obligationStatus(debt, data, TODAY, { matchWindowDays: 15 })] };
     const r = computeCapital(inp);
     expect(r.liabilities.debtsManual).toBe(tenge(10_000));
     expect(r.explanation.some((s) => s.code === 'capital.double_debt' && s.level === 'warn')).toBe(true);

@@ -48,7 +48,7 @@ export function incomeEventCases(): EventCase[] {
         { id: 'ev1', title: 'Новая работа', date: '2027-03-05', kind: 'income_start', target: 'newjob', amount: tenge(80_000), incomeKind: 'work' },
         { id: 'ev2', title: 'Стипендия растёт', date: '2027-02-01', kind: 'income_change', target: 'stip', amount: tenge(70_000) },
         { id: 'ev3', title: 'Трата', date: '2027-02-10', kind: 'one_off', amount: tenge(100_000) },
-        { id: 'ev4', title: 'Меньше трат', date: '2027-01-01', kind: 'recurring_change', amount: -tenge(5_000) },
+        { id: 'ev4', title: 'Меньше трат', date: '2027-01-01', kind: 'recurring_change', amount: tenge(-5_000) },
         { id: 'ev5', title: 'Погашение', date: '2026-12-10', kind: 'obligation_payoff', target: 'ph', amount: tenge(0) },
       ]),
     },

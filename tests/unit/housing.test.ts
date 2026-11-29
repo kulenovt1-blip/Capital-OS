@@ -3,10 +3,11 @@ import { positionViewOf } from '../../engine/position/view';
 import { SPECS2, build, TODAY } from '../support/position-profiles';
 import { makeInstallment } from '../../engine/obligations';
 import { tenge } from '../../engine/money';
+import type { ManualAccount } from '../../engine/settings';
 import type { AppState } from '../../engine/state';
 
 const base = (): AppState => build(SPECS2[1]!);
-const flat = { id: 'flat', title: 'Квартира', balance: 2_000_000_00, balanceDate: TODAY, liquidity: { kind: 'instant' }, comment: '', assetKind: 'non_investable' } as never;
+const flat = { id: 'flat', title: 'Квартира', balance: 2_000_000_00, balanceDate: TODAY, liquidity: { kind: 'instant' }, comment: '', assetKind: 'non_investable' } as ManualAccount;
 
 test('нет закрытых активов — строки «Жильё» нет', () => {
   expect(positionViewOf(base(), TODAY as never).housing).toBeNull();

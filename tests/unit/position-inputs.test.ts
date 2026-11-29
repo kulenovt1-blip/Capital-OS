@@ -178,13 +178,13 @@ describe('возраст и «хочу тратить в месяц»', () => {
 
 describe('«Что обязательно?»: когда вопрос нужен', () => {
   it('нужен, если данные есть, а базовых трат («без этого не прожить») нет', () => {
-    expect(essentialMarkupMissing({ hasData: true, baseline: { median: 0 as never } })).toBe(true);
+    expect(essentialMarkupMissing({ hasData: true, baseline: { median: 0 as never, months: [] } })).toBe(true);
   });
   it('не нужен, если базовые траты уже размечены', () => {
-    expect(essentialMarkupMissing({ hasData: true, baseline: { median: tenge(150_000) } })).toBe(false);
+    expect(essentialMarkupMissing({ hasData: true, baseline: { median: tenge(150_000), months: [] } })).toBe(false);
   });
   it('не нужен без данных: сначала импорт, а не разметка', () => {
-    expect(essentialMarkupMissing({ hasData: false, baseline: { median: 0 as never } })).toBe(false);
+    expect(essentialMarkupMissing({ hasData: false, baseline: { median: 0 as never, months: [] } })).toBe(false);
   });
 });
 
