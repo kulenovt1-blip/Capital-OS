@@ -17,6 +17,14 @@ const ORDER: Basket[] = ['everyday', 'regular', 'oneoff', 'debts'];
 /** Подэкран категории: открыт вопрос «как дальше» для «Разового». */
 let askOneoff: string | null = null;
 
+/**
+ * Второй вопрос появляется ниже первого, поэтому на телефоне его можно не заметить (D221): подводим к нему экран.
+ * Задержка — чтобы подэкран успел перерисоваться, как в «Планирую…».
+ */
+function scrollToAsk(): void {
+  setTimeout(() => document.querySelector('.sheet .ask-next')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
+}
+
 function rowsByBasket(): Map<Basket | 'other', CatRow[]> {
   const st = getState();
   const reg = classRegistry(st.settings.classes);
@@ -77,22 +85,26 @@ defineSheet('basket', (catId) => {
     });
   const curDef = r.current !== 'mixed' && r.current !== 'UNCLASSIFIED' ? reg.find((c) => c.id === r.current) : undefined;
   const curOneoff = cur === 'oneoff' ? oneoffOf(curDef) : null;
-  // «Разовое» — один вопрос: как эта трата поведёт себя дальше (D104); от ответа зависит прогноз
+  // «Разовое» — второй вопрос: как эта трата поведёт себя дальше (D104); от ответа зависит прогноз.
+  // D221: ответ на первый вопрос виден галочкой на строке и строкой «Разовое ✓» здесь, карточка выезжает и подписана «2 из 2» —
+  // иначе нажатие ничем не отвечает и второй вопрос выглядит так, будто экран не изменился.
+  const asking = askOneoff === r.cat.id;
   const until = h('input', { type: 'date', name: 'until', value: curDef?.endDate ?? '', min: today() });
-  const oneoffBox =
-    askOneoff === r.cat.id
-      ? h(
-          'div',
-          { class: 'card stack' },
-          h('strong', null, 'Как эта трата будет дальше?'),
-          rows(
-            row({ title: 'Иногда повторяется', sub: 'раз в несколько месяцев — в прогнозе по среднему за год', onClick: () => void put('oneoff', { kind: 'repeat' }) }),
-            row({ title: 'Больше не повторится', sub: 'в прогноз не идёт', onClick: () => void put('oneoff', { kind: 'never' }) }),
-          ),
-          field('Или будет каждый месяц до даты', until, 'например, курсы до лета — в прогнозе до этой даты'),
-          h('button', { class: 'btn wide', type: 'button', onclick: () => (until.value ? void put('oneoff', { kind: 'until', date: until.value }) : until.focus()) }, 'Сохранить с датой'),
-        )
-      : null;
+  const oneoffBox = asking
+    ? h(
+        'div',
+        { class: 'card stack rise-in ask-next' },
+        h('div', { class: 'ask-step' }, h('span', { class: 'ask-done' }, `${BASKET_LABELS.oneoff} ✓`), h('span', { class: 'ask-count' }, 'вопрос 2 из 2')),
+        h('strong', null, 'Как эта трата будет дальше?'),
+        rows(
+          row({ title: 'Иногда повторяется', sub: 'раз в несколько месяцев — в прогнозе по среднему за год', onClick: () => void put('oneoff', { kind: 'repeat' }) }),
+          row({ title: 'Больше не повторится', sub: 'в прогноз не идёт', onClick: () => void put('oneoff', { kind: 'never' }) }),
+        ),
+        field('Или будет каждый месяц до даты', until, 'например, курсы до лета — в прогнозе до этой даты'),
+        h('button', { class: 'btn wide', type: 'button', onclick: () => (until.value ? void put('oneoff', { kind: 'until', date: until.value }) : until.focus()) }, 'Сохранить с датой'),
+      )
+    : null;
+  if (asking) scrollToAsk();
   return {
     title: catName(r.cat),
     body: h(
@@ -104,15 +116,22 @@ defineSheet('basket', (catId) => {
         ? [
             sub('Куда относится'),
             rows(
-              ORDER.map((b) =>
-                row({
+              ORDER.map((b) => {
+                // выбранное нажатием, но ещё не сохранённое (ждём второй вопрос) — «picked»: галочка появляется сразу, до пересчёта
+                const picked = asking && b === 'oneoff';
+                return row({
                   title: BASKET_LABELS[b],
-                  sub: b === 'oneoff' && curOneoff ? `сейчас: ${ONEOFF_LABELS[curOneoff]}${curOneoff === 'until' && curDef?.endDate ? ` ${fmtDay(curDef.endDate)}` : ''}` : BASKET_HINTS[b],
-                  value: b === cur ? '✓' : undefined,
-                  cls: b === cur ? 'on' : '',
+                  sub: picked
+                    ? 'ответь на второй вопрос ниже'
+                    : b === 'oneoff' && curOneoff
+                      ? `сейчас: ${ONEOFF_LABELS[curOneoff]}${curOneoff === 'until' && curDef?.endDate ? ` ${fmtDay(curDef.endDate)}` : ''}`
+                      : BASKET_HINTS[b],
+                  // пока ждём второй ответ, у сохранённой корзины вместо галочки «сейчас»: две галочки подряд читались бы как два выбора
+                  value: picked ? '✓' : b === cur ? (asking ? 'сейчас' : '✓') : undefined,
+                  cls: picked ? 'picked' : b === cur ? 'on' : '',
                   onClick: () => (b === 'oneoff' ? ((askOneoff = r.cat.id), refresh()) : void put(b)),
-                }),
-              ),
+                });
+              }),
             ),
             oneoffBox,
           ]

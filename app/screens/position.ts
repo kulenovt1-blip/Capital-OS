@@ -269,7 +269,10 @@ function roadBlock(v: PositionView): HTMLElement | null {
     h(
       'ol',
       { class: 'road' },
-      m.passed ? h('li', { class: 'rd past' }, node('✓', 'past'), h('div', { class: 'rd-body' }, m.passed)) : null,
+      // пройденная часть дороги ведёт в историю (D222): дорога вперёд — «План», дорога назад — «Пройденный путь»
+      m.passed
+        ? h('li', { class: 'rd past' }, node('✓', 'past'), h('a', { class: 'rd-body rd-link', href: '#/path' }, h('span', null, m.passed), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')))
+        : null,
       h('li', { class: 'rd here' }, node(String(m.current.level), 'here'), h('div', { class: 'rd-body' }, h('span', { class: 'rd-name' }, m.current.name), h('span', { class: 'rd-chip' }, 'ты здесь'))),
       h(
         'li',
@@ -286,6 +289,8 @@ function roadBlock(v: PositionView): HTMLElement | null {
       ),
       m.rest.length ? h('li', { class: 'rd far' }, node(String(m.rest[0]!.level), 'far'), h('div', { class: 'rd-body muted' }, `Дальше: ${m.rest.map((x) => x.name).join(' → ')}`)) : null,
     ),
+    // на первой ступени пройденного ещё нет, но деньги в прошлом уже были — вход в историю всё равно нужен
+    m.passed ? null : h('a', { class: 'btn link', href: '#/path' }, 'Что было раньше ›'),
   );
 }
 

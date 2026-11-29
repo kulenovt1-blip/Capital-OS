@@ -26,6 +26,7 @@ export interface Decision {
   explanation: string[];
   userNote: string;
 }
+import type { PathLog } from './path';
 import { DEFAULT_SETTINGS, SAVINGS_TITLE_RE, normalizeIncomeKind, type Adjustment, type ManualAccount, type Settings } from './settings';
 import { normalizeAssetKinds, normalizeIncomeFlags, normalizeIncomeStatuses, normalizePositionSettings } from './position/settings';
 
@@ -49,6 +50,8 @@ export interface AppState {
   decisions: Decision[];
   /** Когда последний раз скачан JSON-бэкап приложения (шаг настройки «Бэкап»). */
   lastBackupAt: IsoDate | null;
+  /** Журнал пути (D223): снимки ступени и условий, чтобы замечать, когда условие закрылось. Нет поля — журнал ещё не начат. */
+  path?: PathLog;
 }
 
 export function emptyState(): AppState {
@@ -123,6 +126,7 @@ export function parseState(json: string): ParseResult {
     fundings: Array.isArray(s.fundings) ? (s.fundings as GoalFunding[]) : [],
     decisions: Array.isArray(s.decisions) ? (s.decisions as Decision[]) : [],
     lastBackupAt: typeof s.lastBackupAt === 'string' ? s.lastBackupAt : null,
+    ...(isObj(s.path) && Array.isArray(s.path.snapshots) ? { path: s.path as unknown as PathLog } : {}),
   };
   if (legacy) state.settings.simpleMigrated = false;
   migrateState(state);
@@ -252,6 +256,12 @@ export function validateState(s: AppState): string[] {
   s.fundings.forEach((f, i) => {
     m(f.amount, `назначение ${i + 1}`);
     d(f.date, `назначение ${i + 1}`);
+  });
+  (s.path?.snapshots ?? []).forEach((x, i) => {
+    d(x.date, `запись пути ${i + 1}`);
+    m(x.gross, `запись пути ${i + 1}`);
+    m(x.debt, `запись пути ${i + 1}`);
+    m(x.net, `запись пути ${i + 1}`);
   });
   if (s.imported) {
     for (const op of s.imported.operations ?? []) {

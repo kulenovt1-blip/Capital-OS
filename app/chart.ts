@@ -45,7 +45,8 @@ export function lineChart(months: MonthKey[], series: Series[], title: string, w
   const W = Math.max(280, Math.min(720, Math.round(width)));
   const narrow = W < 480;
   const H = narrow ? 220 : 260;
-  const pad = { l: 48, r: narrow ? 46 : 96, t: 12, b: 28 };
+  // поля под подписи: слева «−500 тыс» не помещалось в 48, справа подписи на концах линий («капитал») обрезались краем viewBox
+  const pad = { l: narrow ? 64 : 56, r: narrow ? 58 : 96, t: 12, b: 28 };
   const all = series.flatMap((x) => x.values);
   let lo = Math.min(0, ...all);
   let hi = Math.max(0, ...all);

@@ -23,6 +23,8 @@ import { renderImport } from './screens/import';
 import { renderClasses } from './screens/classes';
 import { renderSetup } from './screens/setup';
 import { renderPosition } from './screens/position';
+import { renderPath } from './screens/path';
+import { checkPath } from './path';
 import { renderAccounts, renderAdvanced, renderBackup, renderDebts, renderIncomes, renderInstall, renderRare } from './screens/settings';
 
 // простой режим с данными — «Сегодня» (D7); без данных — прежний пустой экран «Обзора» с загрузкой бэкапа
@@ -35,6 +37,7 @@ addRoute({ path: 'forecast-more', title: 'Хуже или лучше', nav: 'for
 addRoute({ path: 'start', title: 'Настроим за минуту', nav: 'overview', lock: true, render: (r, sec) => renderStart(r, sec) });
 addRoute({ path: 'baskets', title: 'Раскладка трат', nav: 'more', parent: 'data', render: (r) => renderBaskets(r) });
 addRoute({ path: 'position', title: 'Финансовый профиль', simpleTitle: 'План', nav: 'position', render: () => renderPosition() });
+addRoute({ path: 'path', title: 'Пройденный путь', nav: 'position', parent: 'position', simpleParent: 'position', render: (r) => renderPath(r) });
 addRoute({ path: 'more', title: 'Ещё', nav: 'more', render: () => renderMore() });
 addRoute({ path: 'setup', title: 'Настроим за 5 минут', nav: 'more', parent: 'more', lock: true, render: (r, sec) => renderSetup(r, sec) });
 addRoute({ path: 'months', title: 'Итоги месяцев', nav: 'more', parent: 'more', render: () => renderMonths() });
@@ -53,4 +56,7 @@ addRoute({ path: 'install', title: 'Установить', nav: 'more', parent: 
 addRoute({ path: 'rare', title: 'Редкое', nav: 'more', parent: 'prefs', render: (_r, sec) => renderRare(sec) });
 addRoute({ path: 'advanced', title: 'Для продвинутых', nav: 'more', parent: 'prefs', render: (_r, sec) => renderAdvanced(sec) });
 void initPersistence();
-void start().then(maybeShowWhatsNew);
+void start().then(() => {
+  maybeShowWhatsNew();
+  void checkPath();
+});
