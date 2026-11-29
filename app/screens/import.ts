@@ -5,6 +5,7 @@
 import { LEVEL_NAMES, autoLabelCategories, formatDateRu, importMmbackup, mergeAccountSettings, parseState, reconcileAccounts, settleSetAsides, type AppState, type ImportedData, type ReconcileReport } from '../../engine/index';
 import { append, h, readFileBytes, toast } from '../dom';
 import { getDemo, getState, replaceState, today, update } from '../store';
+import { recheckPath } from '../path';
 import { ov } from '../ctx';
 import { fmt, fmtExact, info, nWord, row, rows, stickyBar, sub } from '../ui';
 import { explainList } from '../explain';
@@ -155,6 +156,8 @@ export function renderImport(_rerender: () => void): HTMLElement {
       const extra = [labeled ? `новых категорий разложено: ${labeled}` : '', moved ? `переводы на копилку найдены: ${fmt(moved as never)}` : '', freshText].filter(Boolean).join(' · ');
       toast(`${ok ? 'Импорт принят' : 'Импорт принят с расхождением — цифры помечены красным'}${extra ? ` · ${extra}` : ''}`);
       go('#/overview'); // сначала число, потом вопросы (С1 аудита UX): мастер — карточкой на «Обзоре»
+      // новые данные — новое положение: журнал пути проверяется ещё раз, окно появится, когда экран успокоится (D223)
+      recheckPath();
     };
     append(root, [
       sub(`Файл «${p.fileName}»`),
