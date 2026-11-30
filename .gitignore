@@ -8,4 +8,7 @@ coverage/
 real-data/
 .env
 tests/.tmp/
+# временные папки прогонов по бэкапам (scripts/fuzz-backups.ts, scripts/fuzz-screens.ts)
+.fuzz/
+.fuzz-screens/
 ui-shots/
