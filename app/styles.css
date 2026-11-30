@@ -120,6 +120,39 @@ main { padding: 0 16px 16px; }
 .hero .subline { font-size: calc(15px * var(--fz)); color: var(--on-inverse-muted); }
 .hero .info { color: var(--on-inverse-muted); }
 .hero .link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; color: var(--on-inverse); font-weight: 700; text-decoration: none; background: none; border: 0; padding: 0; font-size: calc(15px * var(--fz)); cursor: pointer; }
+/* полоска прогресса внутри крупной карточки: светлая на тёмном, в отличие от .dbar на обычном фоне (D240) */
+.hero-bar { display: block; height: 6px; border-radius: 3px; background: rgb(255 255 255 / 18%); overflow: hidden; margin-top: 12px; }
+.hero-bar > span { display: block; height: 100%; background: var(--on-inverse); border-radius: 3px; }
+/* условия отдельной карточкой на «Как дойти»: та же вёрстка, что в «Плане», но со своим фоном */
+.rd-conds.card { padding: 2px 16px; }
+/* полоска в подписи строки списка: над текстом, во всю ширину (D240) */
+.stack-tight { display: flex; flex-direction: column; gap: 4px; }
+/* Полоска доли — самостоятельный кирпич (D240). До этого `.dbar` оживала только внутри .rd-cond,
+   .rd-score и .rs-bar: в любом другом месте она была невидимой, и полоски молча не появлялись. */
+.dbar { position: relative; display: block; width: 100%; height: 8px; border-radius: 4px; background: var(--surface-sunken); overflow: hidden; }
+.dbar > .dfill { display: block; height: 100%; border-radius: 4px; background: var(--primary); }
+
+/* «Где можно сэкономить» (D240): название и выгода в строку, доля полоской во всю ширину под ними */
+.sv-list { padding: 2px 16px; }
+.sv-row { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid var(--divider); color: var(--ink); text-decoration: none; min-height: 44px; }
+.sv-list .sv-row:first-child { border-top: 0; }
+.sv-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sv-title { font-size: calc(15px * var(--fz)); font-weight: 700; }
+.sv-gain { flex: none; white-space: nowrap; font-weight: 700; }
+.sv-sub { font-size: calc(13px * var(--fz)); color: var(--ink-muted); }
+
+/* номер ступени кружком, пройденные — галочкой: видно путь, а не только текущее место (D240) */
+.pos-ladder-mark { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: calc(13px * var(--fz)); font-weight: 800; background: var(--surface-sunken); color: var(--ink-muted); }
+.pos-ladder-list li.is-passed .pos-ladder-mark { background: var(--good-tint); color: var(--on-good-tint); }
+.pos-ladder-list li.is-current .pos-ladder-mark { background: var(--primary); color: var(--on-primary); }
+.pos-ladder-name { display: flex; align-items: center; gap: 8px; }
+/* лесенка внутри крупной карточки: светлее фона, как .hero-bar */
+.hero .pos-bars { margin-top: 12px; }
+.hero .pos-bars > span { background: rgb(255 255 255 / 22%); }
+.hero .pos-bars > span.on { background: var(--on-inverse); }
+.stack-tight .dbar { width: 100%; }
+.rd-conds.card .rd-cond:first-child { border-top: 0; }
+
 .cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
 .cell { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; min-width: 0; color: var(--ink); text-decoration: none; }
 a.cell:active { background: var(--surface-sunken); }
@@ -834,6 +867,9 @@ a.rd-link:active { opacity: 0.6; }
 .rd-cond.ok .rd-dot { background: var(--primary); border-color: var(--primary); }
 .rd-cond-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .rd-cond-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.rd-cond-title { flex: 1 1 auto; min-width: 0; }
+/* справа только текущее число — оно короткое и не должно переноситься (D240) */
+.rd-cond-val { flex: 0 0 auto; white-space: nowrap; }
 .rd-cond-title { font-size: calc(15px * var(--fz)); font-weight: 700; }
 .rd-cond-val { font-size: calc(14px * var(--fz)); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--warn); text-align: right; }
 .rd-cond.ok .rd-cond-val { color: var(--good); }

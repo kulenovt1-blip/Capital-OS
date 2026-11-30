@@ -17,7 +17,16 @@
 import { chromium } from 'playwright';
 import { serializeState } from '../engine/index';
 import { BASE, TODAY, STATES, SCREENS, put, todayOf } from './ui-states';
-import { FORBIDDEN, inPage } from './ui-rules';
+import { FORBIDDEN, inPage, noAnchor } from './ui-rules';
+
+/**
+ * Экраны, на которых пока не за что зацепиться глазу (D240). Это долг, а не разрешение: список должен
+ * убывать. Новый экран сюда не добавляется — он чинится. Когда экран починен, проверка сама об этом скажет.
+ */
+const TEXT_ONLY = new Set([
+  'fc-scenarios', 'fc-goal', 'income-kinds', 'explain-forecast', 'path-month',
+  'goal-bind', 'plan-sheet', 'fc-draw', 'reserve-info', 'plan-own', 'setup-income', 'setup-obligations',
+]);
 
 
 
@@ -99,6 +108,12 @@ for (const scheme of ['light', 'dark'] as const) {
         if (m) problems.push(`в тексте ${label}: «${text.slice(Math.max(0, m.index! - 20), m.index! + 25).replace(/\s+/g, ' ')}»`);
       }
       problems.push(...(await page.evaluate(inPage)));
+      // D240: на экране должно быть за что зацепиться глазу. Список TEXT_ONLY — долг: эти экраны
+      // пока сплошной текст, и он должен сокращаться, а новые имена в него добавлять нельзя
+      const anchor = await page.evaluate(noAnchor);
+      // в разных состояниях экран может выглядеть по-разному, поэтому обратной проверки нет: список
+      // сокращается руками, когда экран починен
+      if (anchor && !TEXT_ONLY.has(name)) problems.push(anchor);
       // ни один экран не шире телефона (T16)
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (overflow > 0) problems.push(`горизонтальная прокрутка: страница шире экрана на ${overflow} px`);

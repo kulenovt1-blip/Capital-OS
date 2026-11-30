@@ -89,10 +89,11 @@ export function renderSetup(rerender: () => void, section?: string): HTMLElement
   return h(
     'div',
     { class: 'screen wizard' },
-    o.hasData
-      ? h('div', { class: 'dots', 'aria-label': `Шаг ${i + 1} из ${list.length}` }, list.map((s) => h('span', { class: s === cur ? 'on' : s.done ? 'done' : '' })))
-      : null,
-    h('p', { class: 'one-line' }, o.hasData ? `Шаг ${i + 1} из ${list.length} · сделано ${p.done} из ${p.total}` : 'Шаг 1 — загрузить бэкап'),
+    // D240: точки шагов было видно только после импорта, и экран настройки открывался голым текстом.
+    // Теперь полоска и счёт шагов есть всегда: видно, сколько пройдено и сколько осталось
+    h('div', { class: 'dots', 'aria-label': `Шаг ${i + 1} из ${list.length}` }, list.map((s) => h('span', { class: s === cur ? 'on' : s.done ? 'done' : '' }))),
+    h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': String(p.done), 'aria-valuemax': String(p.total) }, h('span', { style: `width:${p.total ? Math.round((p.done * 100) / p.total) : 0}%` })),
+    h('p', { class: 'one-line' }, `Шаг ${i + 1} из ${list.length} · сделано ${p.done} из ${p.total}`),
     // D239: у шага импорта без бэкапа заголовок другой — там два равных пути, а не один
     h('h2', null, cur.id === 'import' && !getState().imported ? 'С чего начать' : HEADS[cur.id]),
     cur.done && cur.id !== 'import' ? h('div', { class: 'okline' }, `✓ ${cur.status}`) : null,

@@ -113,3 +113,43 @@ export function inPage(): string[] {
   return out;
 }
 
+/**
+ * «Не за что зацепиться глазам» (D240). Жалоба владельца 30.11: «максимально пустая страница… всё
+ * приложение — сплошной текст». Проверяется не «есть ли хоть что-нибудь», а есть ли **одно главное**:
+ * в первом экране (844 px) должен быть либо рисунок (график, полоска, шкала), либо текст заметно
+ * крупнее остального — то, на что глаз падает первым. Зелёной строки или жирного слова для этого мало.
+ *
+ * Возвращает описание нарушения или null. Запускается в браузере.
+ */
+export function noAnchor(): string | null {
+  const FOLD = 844;
+  const seen = (el: Element): boolean => {
+    const r = el.getBoundingClientRect();
+    return r.top < FOLD && r.bottom > 8 && r.width > 0 && r.height > 0;
+  };
+  // рисунок: график, полоска прогресса, шкала, картинка — глазу есть на чём остановиться
+  for (const sel of ['svg', 'canvas', 'img', '.bar', '.dbar', '.hero-bar', '.progress', '.gauge', '.pn-bar', '.rs-bar', '.sc-bars', '.pos-bars', '.chart-wrap', '.acc-meter', '.rd-conds', '.pos-focus']) {
+    for (const el of document.querySelectorAll(sel)) if (seen(el)) return null;
+  }
+  // или текст заметно крупнее остального
+  let maxBig = 0;
+  const sizes: number[] = [];
+  for (const el of document.querySelectorAll('main *, body > *:not(nav):not(header) *')) {
+    if (!seen(el) || el.children.length > 0) continue;
+    const txt = (el.textContent ?? '').trim();
+    if (!txt) continue;
+    const fs = parseFloat(getComputedStyle(el).fontSize);
+    sizes.push(fs);
+    if (fs > maxBig) maxBig = fs;
+  }
+  if (!sizes.length) return null;
+  sizes.sort((a, b) => a - b);
+  const body = sizes[Math.floor(sizes.length / 2)] ?? 16; // обычный размер на этом экране
+  if (maxBig >= body * 1.6) return null;
+  const root = document.querySelector('.sheet .sh-body') ?? document.querySelector('main') ?? document.body;
+  // форма — не «сплошной текст»: поля ввода и есть то, ради чего человек пришёл
+  if (root.querySelector('input, select, textarea')) return null;
+  const text = (root as HTMLElement).innerText.trim();
+  if (text.length < 120) return null; // почти пустой экран ловится отдельным правилом
+  return `нечем зацепить глаз: нет ни рисунка, ни крупного числа — самый большой текст ${Math.round(maxBig)} px против обычных ${Math.round(body)} px (${text.length} знаков)`;
+}

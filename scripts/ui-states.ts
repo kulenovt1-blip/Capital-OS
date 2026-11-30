@@ -160,6 +160,18 @@ export const SCREENS: [string, string][] = [
   ['recurring-loan', '#/debts~recurring-loan/ob-mortgage'], ['manual-flat', '#/accounts~manual/man-flat'],
   ['markup-uncat', '#/classes/uncategorized'],
   ['manual', '#/manual'], ['manual-level2', '#/manual/level2'], ['manual-compare', '#/manual/compare'],
+  // D240: листы, которых до 30.11 не видел ни один прогон — 25 из 48. Жалоба владельца пришла ровно с такого
+  // листа («Как дойти»): проверенные экраны выглядели хорошо, непроверенные оказались сплошным текстом
+  ['road-how', '#/position~road-how'], ['ladder', '#/position~ladder'], ['direction', '#/position~direction/now'],
+  ['profile-more', '#/position~profile-more'], ['trust', '#/overview~trust'], ['explain', '#/overview~explain/overview'],
+  ['account', '#/accounts~account/acc-kaspi'], ['excluded', '#/accounts~excluded'],
+  ['goal', '#/goals~goal/goal-trip'], ['goal-status', '#/goals~goal-status/goal-trip'], ['goal-history', '#/goals~goal-history/goal-trip'],
+  ['goal-bind', '#/goals~goal-bind/goal-trip'], ['goal-unfund', '#/goals~goal-unfund/goal-trip'],
+  ['debt-sheet', '#/debts~debt/ob-tag:телефон'], ['payments', '#/debts~payments'],
+  ['income-kind', '#/incomes~income-kind/work'], ['income-kind-new', '#/incomes~income-kind-new'], ['income-new', '#/incomes~income-new'],
+  ['basket-cat', '#/baskets~basket/cat-food'], ['type-sheet', '#/markup~type/cat-food'], ['new-type', '#/markup~new-type'],
+  ['oneoff-q', '#/baskets~oneoff-q/cat-fun'], ['plan-sheet', '#/forecast~plan'], ['plan-pick', '#/forecast~plan-pick'],
+  ['fc-draw', '#/forecast~fc-draw'],
   ['reserve-info', '#/overview~reserve-info'], ['save-where', '#/forecast~save-where'], ['save-cat', '#/forecast~save-cat/cat-food'], ['a-to-b', '#/forecast~a-to-b'], ['to-date', '#/forecast~to-date'], ['cushion-fill', '#/goals~cushion-fill'],
   ['plan-job', '#/forecast~plan/job'], ['plan-payoff', '#/forecast~plan/payoff'], ['plan-study', '#/forecast~plan/study'], ['plan-inst', '#/forecast~plan/inst'], ['plan-inst-result', '#/forecast~plan/inst'], ['plan-own', '#/forecast~plan/own'], ['setaside-other', '#/income~setaside-other'], ['arrived-pick', '#/income~arrived-pick'], ['goal-laptop', '#/goals~goal/goal-laptop'],
 ];

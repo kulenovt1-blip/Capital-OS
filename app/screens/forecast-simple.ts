@@ -632,22 +632,22 @@ defineSheet('save-where', () => {
   const r = savingOptions(getState(), today());
   if (!r) return { title: 'Где можно сэкономить', body: h('p', { class: 'muted' }, 'Нужны траты за полный месяц — загрузи бэкап.') };
   const trend = (x: number | null) => (x === null ? '' : x === 0 ? ' · без изменений за полгода' : ` · за полгода ${x > 0 ? '+' : '−'}${Math.abs(x)} %`);
+  // D240: список «где уходит больше всего» без полосок читался построчно — глаз не видел главного.
+  // Раскладка как у условий ступени: название и выгода в строку, доля полоской во всю ширину под ними.
+  const option = (x: (typeof r.options)[number]): HTMLElement =>
+    h('a', { class: 'sv-row', href: sheetHref('save-cat', x.categoryId) },
+      h('span', { class: 'sv-top' },
+        h('span', { class: 'sv-title' }, x.title),
+        x.cut ? h('span', { class: 'good sv-gain' }, `−${SAVING_CUT_PCT} % → +${fmtShort(x.cut.capitalGain12)}`) : null),
+      h('span', { class: 'dbar', 'aria-hidden': 'true' }, h('span', { class: 'dfill', style: `width:${Math.round(x.share * 100)}%` })),
+      h('span', { class: 'sv-sub' }, `${fmt(x.monthly)} в месяц · ${Math.round(x.share * 100)} % трат${trend(x.trendPct)}`));
   return {
     title: 'Где можно сэкономить',
     body: h(
       'div',
       { class: 'stack' },
       h('p', null, `В среднем за ${nWord(r.months, 'месяц', 'месяца', 'месяцев')} уходит ${fmt(r.total)} в месяц на траты (без рассрочек). Вот на чём больше всего — и что даст, если тратить меньше. Это варианты, выбираешь ты.`),
-      rows(
-        r.options.map((x) =>
-          row({
-            title: x.title,
-            sub: `${fmt(x.monthly)} в месяц · ${Math.round(x.share * 100)} % трат${trend(x.trendPct)}`,
-            value: x.cut ? h('span', { class: 'good' }, `−${SAVING_CUT_PCT} % → +${fmtShort(x.cut.capitalGain12)}`) : undefined,
-            href: sheetHref('save-cat', x.categoryId),
-          }),
-        ),
-      ),
+      h('div', { class: 'card sv-list' }, ...r.options.map(option)),
       h('p', { class: 'muted' }, `Справа — сколько прибавится к капиталу за год, если на этой статье тратить на ${SAVING_CUT_PCT} % меньше. Нажми на статью, чтобы подвигать ползунок.`),
     ),
   };
