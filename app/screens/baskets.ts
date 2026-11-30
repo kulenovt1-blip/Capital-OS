@@ -147,7 +147,10 @@ export function renderBaskets(_rerender: () => void): HTMLElement {
   const st = getState();
   const root = h('div', { class: 'screen' });
   if (!st.imported) {
-    root.append(h('div', { class: 'card stack' }, h('strong', null, 'Сначала загрузи бэкап'), h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап')));
+    // D239: раскладывать категории нечего, но у человека без истории есть корзины оценки — ведём туда
+    root.append(h('div', { class: 'card stack' }, h('strong', null, 'Раскладывать пока нечего'),
+      h('p', { class: 'muted' }, 'Раскладка делит категории из MoneyManager на повседневное, регулярное и разовое. Пока бэкапа нет, траты можно описать корзинами в ручном заполнении — это тот же смысл, только по памяти.'),
+      h('a', { class: 'btn primary wide', href: '#/manual/level3' }, 'Описать траты корзинами'), h('a', { class: 'btn wide', href: '#/import' }, 'Загрузить бэкап')));
     return root;
   }
   const by = rowsByBasket();

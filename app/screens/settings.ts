@@ -92,7 +92,21 @@ export function currencyRatesBlock(currencies: readonly string[]): HTMLElement {
 export function renderAccounts(section?: string): HTMLElement {
   const st = getState();
   const root = h('div', { class: 'screen' });
-  if (!st.imported) return (root.append(noData()), root);
+  // D239: без бэкапа счетов из MoneyManager нет, но ручные есть — и это те самые деньги, с которых всё считается
+  if (!st.imported) {
+    if (section === 'savings') return (root.append(savingsBlock(st)), root);
+    root.append(
+      h('div', { class: 'card stack' },
+        h('strong', null, st.manualAccounts.length ? 'Счета, заведённые вручную' : 'Счетов пока нет'),
+        h('p', { class: 'muted' }, 'Счета из MoneyManager появятся здесь после загрузки бэкапа. Пока их нет, считаются те, что ты завёл сам.'),
+        st.manualAccounts.length
+          ? rows(st.manualAccounts.map((m) => row({ title: m.title, sub: `указано ${m.balanceDate}`, value: fmt(m.balance), href: sheetHref('manual', m.id) })))
+          : null,
+        h('a', { class: 'btn primary wide', href: sheetHref('manual', 'new') }, '＋ Добавить счёт'),
+        h('a', { class: 'btn wide', href: '#/import' }, 'Загрузить бэкап MoneyManager')),
+    );
+    return root;
+  }
   if (section === 'savings') return (root.append(savingsBlock(st)), root);
   const o = ov();
   const bad = badAccounts();

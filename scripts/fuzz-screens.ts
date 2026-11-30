@@ -17,7 +17,7 @@ import { chromium } from 'playwright';
 import { autoLabelCategories, confirmGuessedCategories, emptyState, importMmbackup, mergeAccountSettings, serializeState } from '../engine/index';
 import { packMmbackup, writeMoneyManagerDb } from '../tests/support/mmbackup-writer';
 import { FUZZ_TODAY, PROFILES } from '../tests/support/backup-profiles';
-import { BASE, put } from './ui-states';
+import { BASE, put, STATES, TODAY as UI_TODAY } from './ui-states';
 import { FORBIDDEN, inPage } from './ui-rules';
 
 /** Экраны, которые человек видит чаще всего и на которых числа и вопросы появляются впервые. */
@@ -38,13 +38,53 @@ const SCREENS: [string, string][] = [
   ['ещё', '#/more'],
 ];
 
+/**
+ * Состояния без бэкапа (D239): человек с нуля ходит по тем же экранам, что и человек с историей,
+ * и каждый из них должен говорить ему что-то осмысленное, а не «загрузи бэкап».
+ */
+const STATE_PROFILES = ['manual-empty', 'manual', 'manual-vs'] as const;
+
 const only = process.argv.slice(2);
 const list = only.length ? PROFILES.filter((p) => only.includes(p.id)) : PROFILES;
+const states = only.length ? STATE_PROFILES.filter((n) => only.includes(n)) : STATE_PROFILES;
 const TMP = join(import.meta.dir, '..', '.fuzz-screens');
 mkdirSync(TMP, { recursive: true });
 
 const problems: string[] = [];
 const browser = await chromium.launch();
+
+/** Пройтись по всем экранам с готовым состоянием и собрать нарушения. */
+async function walk(id: string, json: string, today: string): Promise<void> {
+  for (const scheme of ['light', 'dark'] as const) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: scheme });
+    const page = await ctx.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${BASE}/?today=${today}`);
+    await put(page, json);
+    for (const [name, hash] of SCREENS) {
+      await page.goto(`${BASE}/?today=${today}${hash}`);
+      await page.reload();
+      await page.waitForTimeout(300);
+      const found: string[] = [];
+      const text = await page.evaluate(() => document.body.innerText);
+      for (const [re, label] of FORBIDDEN) {
+        const m = text.match(re);
+        if (m) found.push(`в тексте ${label}: «${text.slice(Math.max(0, (m.index ?? 0) - 20), (m.index ?? 0) + 25).replace(/\s+/g, ' ')}»`);
+      }
+      found.push(...(await page.evaluate(inPage)));
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (overflow > 0) found.push(`страница шире экрана на ${overflow} px`);
+      // пустой экран — тоже находка: человек пришёл с данными и увидел ничего
+      const body = text.replace(/^[\s\S]*?\n(?=[А-ЯA-Z])/, '').trim();
+      if (body.length < 60) found.push(`экран почти пустой: «${body.slice(0, 60)}»`);
+      if (found.length) problems.push(`[${scheme}] ${id} / ${name}\n  · ${found.join('\n  · ')}`);
+    }
+    if (errors.length) problems.push(`[${scheme}] ${id}: ошибки страницы — ${[...new Set(errors)].slice(0, 3).join(' | ')}`);
+    await ctx.close();
+  }
+  process.stdout.write(`${id} `);
+}
 for (const p of list) {
   const dbPath = join(TMP, `${p.id}.db`);
   const bkPath = join(TMP, `${p.id}.mmbackup`);
@@ -59,36 +99,15 @@ for (const p of list) {
     importedAt: FUZZ_TODAY,
     settings: { ...base.settings, classification: confirmGuessedCategories(auto.settings), classes: auto.classes, accounts: mergeAccountSettings(base.settings.accounts, data.accounts) },
   };
-  const json = serializeState(state, FUZZ_TODAY);
-  for (const scheme of ['light', 'dark'] as const) {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: scheme });
-    const page = await ctx.newPage();
-    const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`${BASE}/?today=${FUZZ_TODAY}`);
-    await put(page, json);
-    for (const [name, hash] of SCREENS) {
-      await page.goto(`${BASE}/?today=${FUZZ_TODAY}${hash}`);
-      await page.reload();
-      await page.waitForTimeout(300);
-      const found: string[] = [];
-      const text = await page.evaluate(() => document.body.innerText);
-      for (const [re, label] of FORBIDDEN) {
-        const m = text.match(re);
-        if (m) found.push(`в тексте ${label}: «${text.slice(Math.max(0, m.index - 20), m.index + 25).replace(/\s+/g, ' ')}»`);
-      }
-      found.push(...(await page.evaluate(inPage)));
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      if (overflow > 0) found.push(`страница шире экрана на ${overflow} px`);
-      // пустой экран — тоже находка: человек пришёл с данными и увидел ничего
-      if (text.trim().length < 40) found.push(`экран почти пустой: «${text.trim().slice(0, 40)}»`);
-      if (found.length) problems.push(`[${scheme}] ${p.id} / ${name}\n  · ${found.join('\n  · ')}`);
-    }
-    if (errors.length) problems.push(`[${scheme}] ${p.id}: ошибки страницы — ${[...new Set(errors)].slice(0, 3).join(' | ')}`);
-    await ctx.close();
-  }
-  process.stdout.write(`${p.id} `);
+  await walk(p.id, serializeState(state, FUZZ_TODAY), FUZZ_TODAY);
 }
+// D239: и человек без бэкапа — по тем же экранам
+for (const name of states) {
+  const st = STATES[name]?.();
+  if (!st) continue;
+  await walk(name, serializeState(st, UI_TODAY), UI_TODAY);
+}
+
 await browser.close();
 rmSync(TMP, { recursive: true, force: true });
 console.log(`\n\nПрофилей: ${list.length}, экранов на каждый: ${SCREENS.length}, в двух темах`);

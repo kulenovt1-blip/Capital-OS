@@ -2,10 +2,7 @@
  * «График и сценарии» (D87, второй слой после D96): срок, капитал по сценариям «хуже — как сейчас — лучше», таблица,
  * кассовые разрывы, когда достигнешь целей. События «что если» — на главном «Прогнозе» («Планирую…», D101).
  */
-import {
-  balanceOn, buildSimInput, forecastDate, kindBehavior, runForecast, formatMonthRu, formatDateRu,
-  type Money, type MonthKey, type Scenario, type SimInput, type SimResult,
-} from '../../engine/index';
+import { balanceOn, buildSimInput, forecastDate, formatDateRu, formatMonthRu, kindBehavior, manualStartOf, runForecast, type Money, type MonthKey, type Scenario, type SimInput, type SimResult } from '../../engine/index';
 import { essentialMarkupMissing } from '../../engine/position/inputs';
 import { bandChart } from '../chart';
 import { h } from '../dom';
@@ -175,9 +172,12 @@ export function warningItems(): { items: AttentionItem[]; missing: { title: stri
 export function renderForecast(_rerender: () => void): HTMLElement {
   const st = getState();
   const root = h('div', { class: 'screen' });
-  if (!st.imported) {
+  // D239: без бэкапа прогноз считается по оценке человека (plan.manual_expenses). Тупик остаётся только
+  // когда и оценки нет — иначе прогноз был бы доступен, но показывал бы деньги, растущие вечно
+  if (!st.imported && !manualStartOf(st).ready) {
     root.append(
-      h('div', { class: 'card stack' }, h('strong', null, 'Сначала загрузи бэкап'), h('p', { class: 'muted' }, 'Прогноз строится по твоим тратам и доходам.'), h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап')),
+      h('div', { class: 'card stack' }, h('strong', null, 'Нечего прогнозировать'), h('p', { class: 'muted' }, 'Прогноз строится по твоим тратам и доходам: загрузи бэкап MoneyManager или заполни своё положение вручную.'),
+        h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап'), h('a', { class: 'btn wide', href: '#/manual' }, 'Заполнить вручную')),
     );
     return root;
   }

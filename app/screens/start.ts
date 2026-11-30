@@ -4,7 +4,7 @@
  *  2. Какие счета — копилки (похожие по названию уже отмечены).
  *  3. На что копишь — подушка на 3 месяца создаётся сама, цели можно добавить или пропустить.
  */
-import { SAVINGS_TITLE_RE, createGoal, detectNewIncomes, nextOrder, starterGoals, type AccountKind, type AppState, type IncomeCandidate } from '../../engine/index';
+import { createGoal, detectNewIncomes, manualStartOf, nextOrder, SAVINGS_TITLE_RE, starterGoals, type AccountKind, type AppState, type IncomeCandidate } from '../../engine/index';
 import { field, h, toast } from '../dom';
 import { act, getState, today, update } from '../store';
 import { ov } from '../ctx';
@@ -154,8 +154,12 @@ function goalsStep(): HTMLElement {
 export function renderStart(_rerender: () => void, section?: string): HTMLElement {
   const st = getState();
   const root = h('div', { class: 'screen' });
-  if (!st.imported) {
-    root.append(h('div', { class: 'card stack' }, h('strong', null, 'Сначала загрузи бэкап'), h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап')));
+  // D239: три вопроса (доходы, копилки, цель) работают и на ручных счетах — тупик остаётся, только
+  // если считать вообще нечего
+  if (!st.imported && !manualStartOf(st).ready) {
+    root.append(h('div', { class: 'card stack' }, h('strong', null, 'Сначала нужны деньги и доход'),
+      h('p', { class: 'muted' }, 'Эти три вопроса уточняют уже посчитанное число. Пока считать нечего: загрузи бэкап или заполни своё положение вручную.'),
+      h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап'), h('a', { class: 'btn wide', href: '#/manual' }, 'Заполнить вручную')));
     return root;
   }
   const step: Step = (STEPS as string[]).includes(section ?? '') ? (section as Step) : 'income';

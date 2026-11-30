@@ -16,11 +16,12 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { packMmbackup, writeMoneyManagerDb } from '../tests/support/mmbackup-writer';
 import { FUZZ_TODAY, PROFILES, type Profile } from '../tests/support/backup-profiles';
+import { STATES, TODAY as UI_TODAY } from './ui-states';
 import type { MmData } from '../tests/support/mmbackup-writer';
 import {
   autoLabelCategories, buildOverview, baseForecast, classifyAll, confirmGuessedCategories, dataAccuracy, emptyState, hiddenFacts, importMmbackup,
   loanLikeRecurring, mergeAccountSettings, parseState, positionViewOf, sanityCheck, serializeState, setupSteps, sparseExpenses, spikeFacts, uncategorizedFact,
-  detectInstallments, remainingFromTerm, suggestionToObligation, goalVerdicts, upcomingPayments, makeInstallment, tenge, type AppState,
+  detectInstallments, remainingFromTerm, suggestionToObligation, goalVerdicts, upcomingPayments, makeInstallment, manualStartOf, buildSimInput, tenge, type AppState,
 } from '../engine/index';
 import { historyContext, historyLimits, historySeries } from '../engine/history';
 import { buildPositionSeries } from '../engine/position/series';
@@ -153,6 +154,34 @@ function tally(data: MmData, today: string) {
   };
 }
 
+
+/**
+ * Прогноз обязан тратить столько же, сколько приложение показывает в «обычно уходит». Иначе выходит
+ * картинка «деньги растут вечно»: именно так и было у человека с ручным стартом (D239) — прогноз брал
+ * траты только из размеченных операций, а их не было. Проверка формы этого не ловит: NaN там нет, есть ноль.
+ */
+function checkForecastSpends(id: string, state: AppState, o: ReturnType<typeof buildOverview>): void {
+  if (o.spend.usualMonthly <= 0) return;
+  let f;
+  try {
+    f = baseForecast(state, o.today ?? FUZZ_TODAY);
+  } catch (e) {
+    note(id, 'прогноз', `исключение: ${e instanceof Error ? e.message : String(e)}`);
+    return;
+  }
+  // первый полный месяц прогноза: в текущем месяце часть уже прошла
+  const m = f.months[1] ?? f.months[0];
+  if (!m) return;
+  const out = m.expenses + m.obligations;
+  if (out <= 0) {
+    note(id, 'смысл', `приложение говорит «обычно уходит» ${(o.spend.usualMonthly / 100).toFixed(0)} ₸, а прогноз на ${m.month} не тратит ничего`);
+    return;
+  }
+  const want = o.spend.usualMonthly + o.spend.obligationsMonthly;
+  const ratio = out / want;
+  if (ratio < 0.5 || ratio > 2) note(id, 'смысл', `прогноз на ${m.month} тратит ${(out / 100).toFixed(0)} ₸ против ${(want / 100).toFixed(0)} ₸ по «обычно уходит» (в ${ratio.toFixed(2)} раза)`);
+}
+
 /** Свойства, которые обязаны держаться на любых данных: сравнение с независимым счётом и монотонность. */
 function checkMeaning(p: Profile, data: MmData, state: AppState, o: ReturnType<typeof buildOverview>): void {
   const t = tally(data, FUZZ_TODAY);
@@ -200,7 +229,10 @@ function checkMeaning(p: Profile, data: MmData, state: AppState, o: ReturnType<t
     }
   }
 
-  // 8. монотонность: долг не может улучшить положение, деньги — ухудшить
+  // 8. прогноз обязан тратить то, что приложение показывает
+  checkForecastSpends(p.id, state, o);
+
+  // 9. монотонность: долг не может улучшить положение, деньги — ухудшить
   const withDebt: AppState = {
     ...state,
     obligations: [...state.obligations, makeInstallment({ id: 'ob-probe', title: 'Проверочный долг', owner: 'self', kind: 'debt', remaining: tenge(3_000_000), remainingAsOf: FUZZ_TODAY, payment: tenge(100_000), firstDate: '2026-12-01' })],
@@ -320,10 +352,45 @@ for (const p of PROFILES) {
   ok++;
 }
 
+// D239: состояния без бэкапа — по тем же инвариантам. NaN в прогнозе у человека с ручным стартом
+// прятался за экраном «сначала загрузи бэкап», и прогон его не видел, потому что смотрел только бэкапы.
+for (const name of ['manual-empty', 'manual', 'manual-vs'] as const) {
+  const st = STATES[name]?.();
+  if (!st) continue;
+  try {
+    const o = buildOverview(st, UI_TODAY as never);
+    checkShape(name, 'обзор', o);
+    if (o.capital.net !== o.capital.gross - o.capital.liabilities.total) note(name, 'обзор', 'капитал не сходится');
+    const parts: [string, () => unknown, ('tiyn' | 'tenge')?][] = [
+      ['положение', () => positionViewOf(st, UI_TODAY as never), 'tenge'],
+      ['точность', () => dataAccuracy(st, UI_TODAY as never, o)],
+      ['прогноз', () => baseForecast(st, UI_TODAY as never)],
+      ['вход симуляции', () => buildSimInput(st, UI_TODAY as never).input],
+      ['шаги настройки', () => setupSteps(st, UI_TODAY as never)],
+      ['цели', () => goalVerdicts(st, UI_TODAY as never)],
+      ['ручной старт', () => manualStartOf(st)],
+    ];
+    checkForecastSpends(name, st, o);
+    for (const [where, run, units] of parts) {
+      try {
+        checkShape(name, where, run(), units ?? 'tiyn');
+      } catch (e) {
+        note(name, where, `исключение: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    const round = parseState(serializeState(st, UI_TODAY as never));
+    if (!round.ok) note(name, 'сохранение', `своё же состояние не читается: ${round.error}`);
+    else if (canon(buildOverview(round.value, UI_TODAY as never)) !== canon(o)) note(name, 'сохранение', 'после сохранения и чтения числа изменились');
+    ok++;
+  } catch (e) {
+    note(name, 'состояние', `исключение: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 const byProfile = new Map<string, Finding[]>();
 for (const f of findings) byProfile.set(f.profile, [...(byProfile.get(f.profile) ?? []), f]);
-console.log(`Профилей пройдено: ${ok} из ${PROFILES.length}`);
-for (const p of PROFILES) {
+console.log(`Пройдено: ${ok} (${PROFILES.length} бэкапов + 3 без бэкапа)`);
+for (const p of [...PROFILES, { id: 'manual-empty', what: 'пустое приложение' }, { id: 'manual', what: 'заполнено вручную, бэкапа нет' }, { id: 'manual-vs', what: 'оценка против записей' }]) {
   const fs = byProfile.get(p.id);
   if (!fs) continue;
   console.log(`\n■ ${p.id} — ${p.what}`);

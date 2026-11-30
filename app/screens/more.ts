@@ -7,7 +7,7 @@ import { fmt, fmtDay, info, nWord, row, rows, stickyBar, sub, toggle } from '../
 import { act } from '../store';
 import { isInstalled } from '../install';
 import { fontPref, themePref } from '../theme';
-import { daysBetween, essentialMarkupMissing, isSimpleMode } from '../../engine/index';
+import { daysBetween, essentialMarkupMissing, isSimpleMode, manualStartOf } from '../../engine/index';
 import { closeSheet, defineSheet, sheetHref } from '../main';
 import { backupReminder } from '../persist';
 import { persistStatus } from '../protect';
@@ -33,11 +33,14 @@ export function renderMore(): HTMLElement {
   const found = o.installments.suggestions.length;
   const backupAge = st.lastBackupAt ? daysBetween(st.lastBackupAt, today()) : null;
   const bakRem = backupReminder(backupAge, o.hasData, persistStatus());
-  const reconcileBad = o.hasData && !o.reconcile?.ok;
+  // D239: «сверка», «импорт», «разметка» — про бэкап. У человека, который заполнил всё руками, hasData
+  // тоже true, но бэкапа нет: иначе экран писал ему «сверка не сошлась» и «импорт 28.10» на пустом месте
+  const imported = st.imported !== null;
+  const reconcileBad = imported && !o.reconcile?.ok;
   const text = fontPref() === '1' ? 'крупный' : 'обычный';
   const bak = st.lastBackupAt ? `бэкап ${fmtDay(st.lastBackupAt)}` : 'бэкап не скачивался';
   const noIncome = !st.settings.incomeSchedule.length;
-  const markup = o.hasData && essentialMarkupMissing(o);
+  const markup = imported && essentialMarkupMissing(o);
   // «Требует внимания» (D193): цветная точка и короткая фраза; объяснение — на экране, куда ведёт строка
   const att = (title: string, href: string, level: 'warn' | 'bad', value?: string) => row({ title, href, value, lead: h('span', { class: `adot ${level}`, 'aria-hidden': 'true' }) });
   // В примере «Требует внимания» молчит целиком: все эти строки — про настройку своих данных и копию своих данных,
@@ -48,6 +51,7 @@ export function renderMore(): HTMLElement {
     reconcileBad ? att('Сверка не сошлась', '#/data', 'bad') : null,
     bakRem.show ? att(st.lastBackupAt ? 'Пора сохранить копию' : 'Сохрани копию — её ещё нет', '#/backup', bakRem.level === 'bad' ? 'bad' : 'warn') : null,
     setupOpen ? att('Настройка', '#/setup', 'warn', o.hasData ? `${p.done} из ${p.total}` : 'начать') : null,
+    !imported && !manualStartOf(st).ready ? att('Заполнить вручную', '#/manual', 'warn', 'истории нет') : null,
     markup ? att('Отметь обязательные траты', '#/markup', 'warn') : null,
     accountsWait ? att('Подтверди счета', '#/accounts', 'warn') : null,
     noIncome ? att('Укажи доходы', '#/incomes', 'warn') : null,
@@ -62,9 +66,9 @@ export function renderMore(): HTMLElement {
     sub('Действия'),
     tiles(
       tile({ icon: 'arrive', title: 'Пришли деньги', href: '#/income', tour: 'arrived-tile' }),
-      tile({ icon: 'upload', title: 'Обновить данные', sub: !o.hasData ? 'из MoneyManager' : `импорт ${fmtDay(st.importedAt ?? today())}`, onClick: pickBackup, tour: 'update', warn: reconcileBad }),
+      tile({ icon: 'upload', title: imported ? 'Обновить данные' : 'Загрузить бэкап', sub: imported ? `импорт ${fmtDay(st.importedAt ?? today())}` : 'из MoneyManager', onClick: pickBackup, tour: 'update', warn: reconcileBad }),
       tile({ icon: 'save', title: 'Сохранить копию', sub: st.lastBackupAt ? `копия ${fmtDay(st.lastBackupAt)}` : 'ещё нет', href: '#/backup', tour: 'save', warn: bakRem.show }),
-      o.hasData ? tile({ icon: 'calendar', title: 'Итоги месяцев', href: '#/months' }) : null,
+      imported ? tile({ icon: 'calendar', title: 'Итоги месяцев', href: '#/months' }) : null,
     ),
     // «Прогноз» в простом режиме не на нижней панели (D7), а здесь
     isSimpleMode(st.settings) && o.hasData ? h('div', { class: 'stack' }, sub('Дальше'), rows(row({ title: 'Прогноз', sub: 'что будет с деньгами через месяцы', href: '#/forecast' }))) : null,
@@ -94,15 +98,20 @@ export function renderData(): HTMLElement {
   const st = getState();
   const o = ov();
   const unclassified = o.classification?.unclassified.length ?? 0;
-  const reconcileBad = o.hasData && !o.reconcile?.ok;
+  // D239: всё в этом списке — про бэкап, кроме копии настроек. Без бэкапа здесь не «данных пока нет»,
+  // а путь, которым человек уже пошёл: заполнено вручную
+  const imported = st.imported !== null;
+  const manual = manualStartOf(st);
+  const reconcileBad = imported && !o.reconcile?.ok;
   return h(
     'div',
     { class: 'screen' },
     rows(
-      row({ title: 'Импорт из MoneyManager', sub: !o.hasData ? 'данных пока нет' : `последний ${fmtDay(st.importedAt ?? today())} · ${reconcileBad ? 'сверка: расхождение' : 'сверка ✓'}`, href: '#/import', mark: reconcileBad }),
+      row({ title: 'Импорт из MoneyManager', sub: imported ? `последний ${fmtDay(st.importedAt ?? today())} · ${reconcileBad ? 'сверка: расхождение' : 'сверка ✓'}` : 'бэкапа ещё не было', href: '#/import', mark: reconcileBad }),
+      imported ? null : row({ title: 'Заполнено вручную', sub: manual.ready ? `разделов открыто: ${manual.levels.filter((l) => l.done).length} из 3` : 'первый раздел не заполнен', href: '#/manual', mark: !manual.ready }),
       row({ title: 'Бэкап приложения', sub: st.lastBackupAt ? `последний ${fmtDay(st.lastBackupAt)}` : 'ещё не скачивался', href: '#/backup' }),
-      o.hasData ? row({ title: 'Раскладка трат', sub: 'повседневное, регулярное, разовое, долги', href: '#/baskets' }) : null,
-      o.hasData ? row({ title: 'Разметка подробно', sub: unclassified ? `не размечено: ${unclassified}` : 'типы операций и правила', href: '#/markup', mark: unclassified > 0 }) : null,
+      imported ? row({ title: 'Раскладка трат', sub: 'повседневное, регулярное, разовое, долги', href: '#/baskets' }) : null,
+      imported ? row({ title: 'Разметка подробно', sub: unclassified ? `не размечено: ${unclassified}` : 'типы операций и правила', href: '#/markup', mark: unclassified > 0 }) : null,
     ),
     h('p', { class: 'one-line' }, 'Импорт — свежие операции из MoneyManager. Бэкап — копия всего, что ты настроил здесь.'),
   );

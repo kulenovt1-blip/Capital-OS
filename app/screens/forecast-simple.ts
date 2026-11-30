@@ -3,7 +3,7 @@
  * в месяцах; по строке на цель; «Планирую…» — готовые события и своё событие, каждое можно посчитать и добавить в план.
  * График, таблица и сценарии «Хуже / Лучше» — в «График и сценарии».
  */
-import { NEVER_AVAILABLE, balanceOn, forecastDate, formatDateRu, stepsTo, SAVING_CUT_PCT, cushionFill, expensePart, higherTargets, routeTo, RESERVE_NOTES, ROUTE_DEADLINES, type ReserveTarget, hiddenFacts, previewAnswer, type SanityFinding, planToGoal, reorderGoals, applyRepeatAnswer, buildSimInput, savingOptions, cutEvent, previewBaselineMode, previewEvent, previewIndexed, capitalAt, classRegistry, listOrder, previewRepeat, runWhatIf, sanityCheck, sparseExpenses, type LifeEvent, type LifeEventKind, type Money, type MonthKey, type WhatIfResult } from '../../engine/index';
+import { applyRepeatAnswer, balanceOn, buildSimInput, capitalAt, classRegistry, cushionFill, cutEvent, expensePart, forecastDate, formatDateRu, hiddenFacts, higherTargets, listOrder, manualStartOf, NEVER_AVAILABLE, planToGoal, previewAnswer, previewBaselineMode, previewEvent, previewIndexed, previewRepeat, reorderGoals, RESERVE_NOTES, ROUTE_DEADLINES, routeTo, runWhatIf, sanityCheck, SAVING_CUT_PCT, savingOptions, sparseExpenses, stepsTo, type LifeEvent, type LifeEventKind, type Money, type MonthKey, type ReserveTarget, type SanityFinding, type WhatIfResult } from '../../engine/index';
 import { spikeFacts, ensureNeverClass, tenge, isSimpleMode } from '../../engine';
 import { ask, field, h } from '../dom';
 import { act, getState, today, update } from '../store';
@@ -233,8 +233,9 @@ defineSheet('plan-pick', () => ({
 export function renderForecastSimple(_rerender: () => void): HTMLElement {
   const st = getState();
   const root = h('div', { class: 'screen' });
-  if (!st.imported) {
-    root.append(h('div', { class: 'card stack' }, h('strong', null, 'Сначала загрузи бэкап'), h('p', { class: 'muted' }, 'Прогноз строится по твоим тратам и доходам.'), h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап')));
+  if (!st.imported && !manualStartOf(st).ready) {
+    root.append(h('div', { class: 'card stack' }, h('strong', null, 'Нечего прогнозировать'), h('p', { class: 'muted' }, 'Прогноз строится по твоим тратам и доходам: загрузи бэкап или заполни своё положение вручную.'),
+      h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап'), h('a', { class: 'btn wide', href: '#/manual' }, 'Заполнить вручную')));
     return root;
   }
   const { items, missing } = warningItems();

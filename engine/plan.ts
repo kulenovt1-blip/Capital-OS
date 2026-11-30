@@ -3,6 +3,7 @@
  * распределение нового поступления и сохранение выбора как назначений целям.
  */
 import { add, mulDiv, sum, ZERO, type Money } from './money';
+import { MANUAL_BASKETS, manualStartOf } from './manual-start';
 import { addMonths, formatDateRu, fullMonthsBefore, monthKey, type IsoDate } from './date';
 import { money, step, type Explanation, type Outcome } from './explain';
 import type { ClassifiedOp, OpClass } from './classify';
@@ -121,6 +122,22 @@ export function buildSimInput(state: AppState, today: IsoDate): SimBuild {
     expenses.push({ key: `${id}${SPIKE_SUFFIX}`, title: `${label}: ${money(a.annual)} в год (твоя оценка)`, monthly: mulDiv(a.annual, 1, 12), growthBp: state.settings.inflationBp });
   }
   if (hf.installments && state.settings.newInstallments === true) expenses.push(...habitExpenses(hf.installments.avgMonthly, payments, today, state.settings.simulationMonths));
+  // D239: без записей прогноз брал траты из ниоткуда и показывал деньги, растущие вечно. Если человек
+  // сам сказал, сколько уходит, прогноз считает по его числу — и прямо говорит, что это оценка.
+  const manualStart = manualStartOf(state);
+  if (!expenses.length && manualStart.monthlySpend !== null && manualStart.monthlySpend > 0) {
+    const byBasket = state.settings.manualStart?.baskets;
+    if (manualStart.spendFrom === 'baskets' && byBasket) {
+      for (const [key, label] of MANUAL_BASKETS) {
+        const v = byBasket[key];
+        if (!v || v <= 0) continue;
+        expenses.push({ key: `manual:${key}`, title: `${label} (твоя оценка)`, monthly: v, growthBp: state.settings.inflationBp });
+      }
+    } else {
+      expenses.push({ key: 'manual:spend', title: 'Обычные траты (твоя оценка)', monthly: manualStart.monthlySpend, growthBp: state.settings.inflationBp });
+    }
+    warnings.push(step('plan.manual_expenses', `Траты в прогнозе — ${money(manualStart.monthlySpend)} в месяц по твоей оценке, а не по записям. Появится история — прогноз пересчитается по ней`, { level: 'warn', amount: manualStart.monthlySpend }));
+  }
   if (!expenses.length) warnings.push(step('plan.no_expenses', 'Нет размеченных трат — прогноз считает траты нулевыми. Разметь категории в «Разметке»', { level: 'warn' }));
   const instMedian = sum(['E_installment_own', 'E_installment_family'].map((c) => baselineMonthly(ops, today, c as OpClass, state.settings.baselineMonths).median));
   if (instMedian > 0 && !state.obligations.some((x) => x.kind === 'installment')) {
