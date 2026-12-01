@@ -11,6 +11,7 @@ import { act, getDemo, getState, today } from '../store';
 import { isSimpleMode } from '../../engine/index';
 import { WEAK_NONE_FROM, shownScore } from '../../engine/position/view';
 import { ov, positionNow, reserveCtx, trust } from '../ctx';
+import { monthFlow } from './overview';
 import { fmt, fmtShort, hero, info, monthTo, row, rows, sub } from '../ui';
 import { reserveRouteParts, setRouteTarget, ROUTE_PLAN_PREFIX } from './plan-how';
 import { defineSheet, sheetHref } from '../main';
@@ -301,7 +302,10 @@ export function cond(c: RoadCond): HTMLElement {
   return h('div', { class: `rd-cond${c.done ? ' ok' : ''}` },
     h('span', { class: 'rd-dot', 'aria-hidden': 'true' }, c.done ? '✓' : ''),
     h('div', { class: 'rd-cond-main' },
-      h('div', { class: 'rd-cond-row' }, h('span', { class: 'rd-cond-title' }, c.title), c.value ? h('span', { class: 'rd-cond-val' }, c.value) : null),
+      // длинное значение («пока не определить — отметь, что…») справа не помещается и рвёт страницу по ширине:
+      // такие уходят отдельной строкой под заголовком, короткие числа остаются справа (D241)
+      h('div', { class: 'rd-cond-row' }, h('span', { class: 'rd-cond-title' }, c.title), c.value && c.value.length <= 18 ? h('span', { class: 'rd-cond-val' }, c.value) : null),
+      c.value && c.value.length > 18 ? h('div', { class: 'rd-cond-long' }, c.value) : null,
       c.ratio !== null && !c.done ? h('span', { class: 'dbar', 'aria-hidden': 'true' }, h('span', { class: 'dfill', style: `width:${Math.round(c.ratio * 100)}%` })) : null,
       c.hint && !c.done ? h('span', { class: 'rd-cond-hint' }, c.hint) : null,
     ),
@@ -651,6 +655,9 @@ export function renderPosition(): HTMLElement {
     return root;
   }
   root.append(levelCard(v));
+  // D241: «куда уходит месяц» — на «Профиле»: здесь про устройство денег, а «Обзор» отвечает «сколько можно тратить»
+  const flow = monthFlow(ov());
+  if (flow) root.append(flow);
   const ei = endedIncomeBlock(v);
   if (ei) root.append(ei);
   // первый заход на «Профиль» — подсказка по блокам сама, один раз (не поверх окна «Что нового»)

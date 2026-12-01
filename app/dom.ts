@@ -172,6 +172,22 @@ export function toast(text: string, opts: ToastOptions | 'info' | 'error' = {}):
 }
 
 /** Спрятать сообщение. При переходе на другой экран гаснет только сообщение без «Отменить». */
+/**
+ * Экранирование для разметки, которую мы собираем строкой (SVG в app/viz.ts): в подписи попадают названия
+ * категорий и целей, то есть данные человека. Без этого они бы вставлялись в HTML как есть.
+ */
+export function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&#39;'));
+}
+
+/** Контейнер с готовой SVG-разметкой. Разметку собирает код приложения, данные в ней экранированы `esc`. */
+export function rawSvg(markup: string, cls?: string): HTMLElement {
+  const el = document.createElement('div');
+  if (cls) el.className = cls;
+  el.innerHTML = markup;
+  return el;
+}
+
 export function hideToast(force = false): void {
   if (!force && toastUndo) return;
   const el = document.getElementById('toast');

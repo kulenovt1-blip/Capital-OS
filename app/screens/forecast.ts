@@ -4,6 +4,7 @@
  */
 import { balanceOn, buildSimInput, forecastDate, formatDateRu, formatMonthRu, kindBehavior, manualStartOf, runForecast, type Money, type MonthKey, type Scenario, type SimInput, type SimResult } from '../../engine/index';
 import { essentialMarkupMissing } from '../../engine/position/inputs';
+import { compareBars } from '../viz';
 import { bandChart } from '../chart';
 import { h } from '../dom';
 import { getState, today, update } from '../store';
@@ -228,11 +229,30 @@ export function renderForecast(_rerender: () => void): HTMLElement {
     ),
   );
 
+  // D241: вместо трёх линий — два столбика «сейчас» и «через срок» в одном масштабе.
+  // Владелец: «график всё равно никто не может читать». Линия помесячно нужна редко — она ушла под «Как шло по месяцам».
+  const now = ov().spend.onHand;
+  const then = cap(tr.base);
+  const delta = then === null ? null : then - now;
+  root.append(
+    h('div', { class: 'card stack' },
+      compareBars({
+        left: { label: 'Сейчас', value: now, note: fmtShort(now) },
+        right: { label: `Через ${word}`, value: then ?? 0, note: then === null ? '—' : fmtShort(then), lo, hi },
+      }),
+      delta === null ? null : h('p', { class: 'muted center' },
+        delta >= 0 ? `Прибавится ${fmtShort(delta as never)} за ${word}` : `Уйдёт ${fmtShort(Math.abs(delta) as never)} за ${word}`,
+        worseSame && betterSame ? '' : ' · светлая зона — между «хуже» и «лучше»'),
+    ),
+  );
+
   const n = Math.min(k + 1, tr.base.months.length);
   const months = tr.base.months.slice(0, n).map((m) => m.month);
   const vals = (r: SimResult) => r.months.slice(0, n).map((m) => m.assets);
   const width = Math.min(720, Math.min(960, document.documentElement.clientWidth) - 40);
-  root.append(h('div', { class: 'card' }, bandChart(months, vals(tr.base), vals(tr.worse), vals(tr.better), `Деньги на руках на конец месяца, ${k < 12 ? `${k} мес.` : '1 год'}`, width)));
+  root.append(h('details', { class: 'fold', 'data-key': 'forecast:chart' },
+    h('summary', null, 'Как шло бы по месяцам'),
+    h('div', { class: 'card' }, bandChart(months, vals(tr.base), vals(tr.worse), vals(tr.better), `Деньги на руках на конец месяца, ${k < 12 ? `${k} мес.` : '1 год'}`, width))));
 
   // таблица: 4 колонки и на телефоне
   const horizons = avail.map(([m]) => m);

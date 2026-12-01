@@ -13,8 +13,9 @@ import {
   type AssetChoice, type IncomeOrigin, type IncomeStatus,
 } from '../../engine/index';
 import { ask, download, field, h, toast } from '../dom';
+import { dayStrip, splitBar, type FlowPart } from '../viz';
 import { act, getState, replaceState, today, update } from '../store';
-import { errorsBox, fmt, fmtDate, info, moneyInput, newId, nWord, readChecked, readMoney, readStr, row, rows, seg, stickyBar, sub, toggle, typeLabel, whenAvailable } from '../ui';
+import { errorsBox, fmt, fmtDate, fmtShort, info, moneyInput, newId, nWord, readChecked, readMoney, readStr, row, rows, seg, stickyBar, sub, toggle, typeLabel, whenAvailable } from '../ui';
 import { closeSheet, defineSheet, go, sheetHref } from '../main';
 import { installBlock } from '../install';
 import { accountsReview, catName, incomeQuickForm } from '../blocks';
@@ -129,6 +130,14 @@ export function renderAccounts(section?: string): HTMLElement {
   const spend = group('spend').filter((p) => !p.nonInvestable);
   const savings = group('savings').filter((p) => !p.nonInvestable);
   const excluded = o.capital.accounts.filter((p) => p.excluded);
+  // D241: соотношение «для трат / копилки / имущество» — одной полосой наверху.
+  // Три заголовка с суммами заставляли складывать и делить в уме, чтобы понять, чего сколько.
+  const parts: FlowPart[] = ([
+    { label: 'Для трат', value: total(spend), tone: 'primary', note: fmtShort(total(spend) as never) },
+    { label: 'Копилки', value: total(savings), tone: 'good', note: fmtShort(total(savings) as never) },
+    { label: 'Имущество', value: total(locked), tone: 'muted', note: fmtShort(total(locked) as never) },
+  ] satisfies FlowPart[]).filter((x) => x.value > 0);
+  if (parts.length > 1) root.append(h('div', { class: 'card' }, splitBar(parts)));
   root.append(
     h('p', { class: 'one-line' }, 'Счета «для трат» — деньги на жизнь. Копилки — то, что не трогаешь: они не входят в «Свободно после обычных трат». Нажми на счёт, чтобы переключить.'),
     sub(`Для трат · ${fmt(total(spend) as never)}`),
@@ -536,6 +545,40 @@ defineSheet('income-kind-new', () => {
 
 const OB_KIND: Record<Obligation['kind'], string> = { installment: 'рассрочка', debt: 'долг', recurring: 'регулярный платёж' };
 
+/**
+ * Долг карточкой (D241): полоса платежей «сколько прошло из скольких» и остаток.
+ * Строкой «рассрочка · следующий 05.11 · 30 285 ₸» не было видно ни конца, ни пройденного пути —
+ * владелец не смог разобраться со своей ипотекой именно поэтому.
+ */
+function debtCard(ob: Obligation, o: Overview, ask: boolean): HTMLElement {
+  const status = o.obligations.find((x) => x.obligation.id === ob.id);
+  const next = status?.effectiveUpcoming[0];
+  const left = status?.effectiveUpcoming.length ?? 0;
+  const done = status?.entries.filter((e) => e.status === 'paid').length ?? 0;
+  const total = done + left;
+  const remaining = status?.remainingNow ?? ob.remaining;
+  const head = h('div', { class: 'viz-head' },
+    h('strong', null, `${ob.title}${ob.owner === 'family' ? ' · семья' : ''}`),
+    ob.kind === 'recurring' ? null : h('span', { class: 'viz-cmp-val' }, fmt(remaining)));
+  if (ask) {
+    return h('a', { class: 'card stack bad', href: sheetHref('recurring-loan', ob.id) }, head,
+      h('div', { class: 'muted' }, 'Это кредит? Остаток не учтён в долгах ›'));
+  }
+  const body: (HTMLElement | null)[] = [head];
+  if (total > 1) {
+    body.push(dayStrip({
+      done, total,
+      left: done ? `прошло ${done}` : 'начало',
+      mid: left ? `осталось ${left}` : 'всё выплачено',
+      right: last(status?.effectiveUpcoming)?.date ? fmtDate(last(status!.effectiveUpcoming)!.date) : 'конец',
+    }));
+  }
+  body.push(h('div', { class: 'muted' }, next ? `Следующий платёж ${fmtDate(next.date)} · ${fmt(next.amount)}` : 'Платежей больше нет'));
+  return h('a', { class: 'card stack', href: sheetHref('debt', ob.id) }, ...body);
+}
+
+const last = <T,>(a: readonly T[] | undefined): T | undefined => (a && a.length ? a[a.length - 1] : undefined);
+
 export function renderDebts(): HTMLElement {
   const st = getState();
   const o = ov();
@@ -549,23 +592,7 @@ export function renderDebts(): HTMLElement {
   const c = checksBlock(st, o);
   if (c) root.append(c);
   if (st.obligations.length) {
-    root.append(
-      sub('Заведено'),
-      rows(
-        st.obligations.map((ob) => {
-          const status = o.obligations.find((x) => x.obligation.id === ob.id);
-          const next = status?.effectiveUpcoming[0];
-          return row({
-            title: `${ob.title}${ob.owner === 'family' ? ' · семья' : ''}`,
-            sub: askLoan.has(ob.id) ? 'это кредит? остаток не учтён в долгах' : [OB_KIND[ob.kind], next ? `следующий ${fmtDate(next.date)} · ${fmt(next.amount)}` : 'платежей больше нет'].join(' · '),
-            value: ob.kind === 'recurring' ? undefined : fmt(status?.remainingNow ?? ob.remaining),
-            // D235: похож на кредит — ведём к вопросу об остатке, а не в обычную правку
-            href: askLoan.has(ob.id) ? sheetHref('recurring-loan', ob.id) : sheetHref('debt', ob.id),
-            cls: askLoan.has(ob.id) ? 'bad' : '',
-          });
-        }),
-      ),
-    );
+    root.append(sub('Заведено'), h('div', { class: 'stack' }, st.obligations.map((ob) => debtCard(ob, o, askLoan.has(ob.id)))));
   }
   if (!s && !st.obligations.length) root.append(gray('Рассрочки из операций приложение находит само. Вручную — долги, которых нет в MoneyManager, и регулярные платежи.'));
   return root;

@@ -6,6 +6,7 @@
 import { applyRepeatAnswer, balanceOn, buildSimInput, capitalAt, classRegistry, cushionFill, cutEvent, expensePart, forecastDate, formatDateRu, hiddenFacts, higherTargets, listOrder, manualStartOf, NEVER_AVAILABLE, planToGoal, previewAnswer, previewBaselineMode, previewEvent, previewIndexed, previewRepeat, reorderGoals, RESERVE_NOTES, ROUTE_DEADLINES, routeTo, runWhatIf, sanityCheck, SAVING_CUT_PCT, savingOptions, sparseExpenses, stepsTo, type LifeEvent, type LifeEventKind, type Money, type MonthKey, type ReserveTarget, type SanityFinding, type WhatIfResult } from '../../engine/index';
 import { spikeFacts, ensureNeverClass, tenge, isSimpleMode } from '../../engine';
 import { ask, field, h } from '../dom';
+import { compareBars } from '../viz';
 import { act, getState, today, update } from '../store';
 import { forecastNow, forecastTraceNow, ov, reserveCtx, verdicts } from '../ctx';
 import { attention, fmt, info, fmtDay, fmtShort, monthGen, monthTo, monthWord, newId, nWord, row, rows, seg, stickyBar, sub } from '../ui';
@@ -265,11 +266,22 @@ export function renderForecastSimple(_rerender: () => void): HTMLElement {
       { class: 'hero', 'aria-label': 'Прогноз', 'data-tour': 'fc-hero' },
       h('div', { class: 'label' }, `Через ${word} на руках`),
       h('div', { class: `value${(onHand ?? 0) < 0 ? ' neg' : ''}` }, onHand === null ? '—' : fmtShort(onHand)),
-      h('div', { class: 'subline' }, `сегодня ${fmtShort(ov().spend.onHand)} · без изменений`),
+      h('div', { class: 'subline' }, `на ${formatDateRu(until)}, если жить как сейчас`),
       debtThen > 0 ? h('div', { class: 'subline' }, `долги к ${formatDateRu(until)} — ещё ${fmtShort(debtThen)}, не вычтены`) : null,
       h('a', { class: 'link', href: sheetHref('explain', 'forecast'), style: 'color:inherit;font-weight:800;display:block;margin-top:10px' }, 'Как посчитано ›'),
     ),
   );
+  // D241: «сегодня 764 тыс · через год 1,98 млн» — двумя столбиками в одном масштабе.
+  // Текстом разницу приходилось считать в уме, а это и есть главный вопрос прогноза.
+  {
+    const now = ov().spend.onHand;
+    if (onHand !== null) {
+      const d = onHand - now;
+      root.append(h('div', { class: 'card stack' },
+        compareBars({ left: { label: 'Сегодня', value: now, note: fmtShort(now) }, right: { label: `Через ${word}`, value: onHand, note: fmtShort(onHand) } }),
+        h('p', { class: 'muted center' }, d >= 0 ? `Прибавится ${fmtShort(d as never)}` : `Уйдёт ${fmtShort(Math.abs(d) as never)}`)));
+    }
+  }
   if (sim.gaps.length) root.append(h('div', { class: 'badline' }, `Денег не хватит с ${fmtDay(sim.gaps[0]!.start)}: до ${fmt(sim.gaps[0]!.maxDeficit)}`));
   // ступень по запасу в будущем (аудит UX): вывод одной фразой, график с порогами, честно — что учтено и что нет
   {

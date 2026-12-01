@@ -3,7 +3,7 @@
  * и сколько из них в копилках. Подушка одной строкой, платежи, «Требует внимания»; капитал и счета — в «Подробнее».
  */
 import { monthlyCard } from './monthly';
-import { addDays, arrivedIncomes, buildSimInput, expensePart, cushionState, cushionStatus, heroMode, spareSavings, spendGap, mulDiv, type Money, detectNewIncomes, flattenTree, lockedByDate, dataFreshness, type Overview } from '../../engine/index';
+import { addDays, arrivedIncomes, buildSimInput, expensePart, cushionState, cushionStatus, heroMode, spareSavings, spendGap, mulDiv, type Money, detectNewIncomes, flattenTree, lockedByDate, dataFreshness, type Overview, type GoalNode } from '../../engine/index';
 import { h } from '../dom';
 import { pickBackup } from './import';
 import { act, getDemo, getState, today } from '../store';
@@ -12,6 +12,7 @@ import { firstStepOf, roadOf } from '../road';
 import { unassignedSavings } from '../../engine/index';
 import { attentionItems } from '../attention';
 import { attention, fmt, fmtDay, fmtShort, hero, info, monthGen, monthTo, newId, nWord, row, rows, sub, whenAvailable } from '../ui';
+import { dayStrip, flowBar, ladder, splitBar, vessel, type FlowPart } from '../viz';
 import { registerExplain } from '../explain';
 import { defineSheet, go, refresh, sheetHref } from '../main';
 import { isSimpleMode } from '../../engine/index';
@@ -33,6 +34,50 @@ registerExplain(
  * «Как посчитано» для главного числа (D96, D100): только строки «название — сумма», без сплошного текста.
  * Слагаемые раскрываются вложенными строками (каждый счёт, каждая цель, каждый платёж).
  */
+/**
+ * Копилки картинкой (D241): по сосуду на цель — видно сразу, какая близка, а какая едва начата.
+ * Строкой «Цель · 230 из 500 тыс» это читалось только после сложения в уме.
+ */
+export function topGoals(o: Overview): GoalNode[] {
+  return o.goalTree.filter((n) => n.goal.status === 'active' && !n.goal.folder && n.goal.targetMin > 0).slice(0, 3);
+}
+
+export function goalsRow(o: Overview): HTMLElement | null {
+  const active = o.goalTree.filter((n) => n.goal.status === 'active' && !n.goal.folder && n.goal.targetMin > 0);
+  if (!active.length) return null;
+  const top = active.slice(0, 3);
+  return h('a', { class: 'card stack', href: '#/goals' },
+    h('div', { class: 'viz-head' }, h('strong', null, 'Копилки'), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
+    h('div', { class: 'viz-vessels' }, top.map((n) => vessel({
+      label: n.goal.title,
+      fill: Math.min(1000, n.pctPermille) / 1000,
+      note: n.achieved ? 'готово' : `ещё ${fmtShort(n.remainingMin)}`,
+      tone: n.achieved ? 'good' : 'primary',
+    }))),
+    active.length > top.length ? h('div', { class: 'muted' }, `и ещё ${active.length - top.length}`) : null);
+}
+
+/**
+ * Куда уходит месяц (D241): обязательные платежи, обычные траты и остаток — одной лентой.
+ * Раньше это были три отдельные строки текста в разных местах, и соотношение между ними нигде не было видно.
+ */
+export function monthFlow(o: Overview): HTMLElement | null {
+  // доход в месяц «Положение» уже посчитало (flow.income в тенге) — своего счёта здесь не заводим
+  const v = positionNow();
+  const income = v.flow ? Math.round(v.flow.income * 100) : 0;
+  const must = o.spend.obligationsMonthly;
+  const usual = o.spend.usualMonthly;
+  if (income <= 0 || must + usual <= 0) return null;
+  const left = Math.max(0, income - must - usual);
+  return h('div', { class: 'card stack' },
+    h('div', { class: 'viz-head' }, h('strong', null, 'Куда уходит месяц'), h('span', { class: 'muted' }, `доход ${fmtShort(income as never)}`)),
+    flowBar([
+      { label: 'Обязательное', value: must, tone: 'warn', note: fmtShort(must) },
+      { label: 'Обычное', value: usual, tone: 'primary', note: fmtShort(usual) },
+      { label: 'Остаётся', value: left, tone: 'good', note: fmtShort(left as never) },
+    ]));
+}
+
 function freeChain(o: Overview): HTMLElement {
   const sp = o.spend;
   const till = `до ${fmtDay(o.nextIncome.date)}`;
@@ -146,6 +191,9 @@ function arrivedCard(): HTMLElement | null {
  * платежи, и «обычные траты до дохода» (D174), а доходы внутрь окна движок не добавляет — растянуть окно значило бы
  * переписать `canSpend`. Это уже правка модели, а не подписи.
  */
+/** Месяцы в родительном падеже: «30 ноября». */
+const MONTH_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
 export function heroBlock(o: Overview): HTMLElement {
   const sp = o.spend;
   const till = o.nextIncome.source === 'schedule' ? `до ${fmtDay(o.nextIncome.date)}` : 'на 30 дней';
@@ -182,7 +230,30 @@ export function heroBlock(o: Overview): HTMLElement {
   const spare = spareSavings(o);
   // D219: у человека с крупными свободными копилками «свободно 3 562 ₸» без оговорки звучит абсурдно — число про карты до дохода, а копилки тоже его
   const spareLine = spare > 0 ? h('div', { class: 'subline' }, `ещё ${fmtShort(spare)} в копилках сверх подушки — ни за чем не закреплены`) : null;
-  return hero(label, fmtShort(sp.canSpend), subline, { extra: h('div', { class: 'stack tight' }, spareLine, h('a', { class: 'link', href: sheetHref('explain', 'overview') }, 'Как посчитано ›')) });
+  return hero(label, fmtShort(sp.canSpend), subline, {
+    extra: h('div', { class: 'stack tight' }, spendStrip(o), spareLine, h('a', { class: 'link', href: sheetHref('explain', 'overview') }, 'Как посчитано ›')),
+  });
+}
+
+/**
+ * Полоса дней до следующего дохода (D241): сколько месяца прошло и где сегодня. Раньше это было словами
+ * («придёт через 5 дн.»), и срок не читался с одного взгляда — а именно от него зависит, много это или мало.
+ */
+function spendStrip(o: Overview): HTMLElement | null {
+  if (o.spend.days <= 0) return null;
+  const t = today();
+  const dayOfMonth = Number(t.slice(8, 10));
+  const total = new Date(Number(t.slice(0, 4)), Number(t.slice(5, 7)), 0).getDate();
+  if (!Number.isFinite(total) || total < 28) return null;
+  const right = o.nextIncome.source === 'schedule' ? `доход ${fmtDay(o.nextIncome.date)}` : 'конец месяца';
+  return dayStrip({
+    done: dayOfMonth,
+    total,
+    left: `1 ${MONTH_GEN[Number(t.slice(5, 7)) - 1]}`,
+    mid: 'сегодня',
+    right,
+    inverse: true,
+  });
 }
 
 
@@ -232,6 +303,8 @@ function cushionRow(o: Overview): HTMLElement | null {
   // сумму не посчитать — так и сказать, а не «0 ₸ из 0 ₸» (D103)
   if (status === 'unknown') return rows(row({ title: 'Размер подушки пока не посчитать', sub: 'нет записей о тратах за последние месяцы — задай сумму сам или загрузи свежий бэкап', href: '#/goals~cushion', cls: 'warn' }));
   const ready = status === 'ready';
+  // D241: готовая подушка уже видна сосудом в «Копилках» — вторая строка про то же была бы повтором
+  if (ready && topGoals(o).some((t) => t.goal.id === n.goal.id)) return null;
   // К6 аудита UX: деньги есть, но не закреплены за подушкой — одна понятная строка с действием, без формулы (она — на карточке цели)
   const notPinned = !ready && o.spend.onHand >= n.goal.targetMin;
   // ответ «так задумано» (с листа «Перенести в подушку» или с «Прогноза») — не напоминать об этом снова
@@ -443,12 +516,16 @@ export function renderOverview(): HTMLElement {
     monthlyCard(),
     freshnessNote(),
     historyNote(o),
-    h(
-      'div',
-      { class: 'cells', 'data-tour': 'cells' },
-      h('a', { class: 'cell', href: '#/accounts' }, h('div', { class: 'k' }, 'Всего на счетах'), h('div', { class: 'v' }, fmtShort(sp.onHand)), lockedLine ? h('div', { class: 'cs' }, lockedLine) : null),
-      h('a', { class: 'cell', href: '#/goals' }, h('div', { class: 'k' }, 'В копилках'), h('div', { class: 'v' }, fmtShort(sp.inSavings))),
-    ),
+    // D241: вместо двух плиток с числами — одна полоса «на жизнь / в копилках»: видно соотношение, а не только суммы
+    h('a', { class: 'card stack', href: '#/accounts', 'data-tour': 'cells' },
+      // onHand — это ВСЕ счета, копилки включены: «на жизнь» = остаток после копилок, иначе сумма удвоилась бы
+      h('div', { class: 'viz-head' }, h('strong', null, 'Всего на счетах'), h('span', { class: 'viz-cmp-val' }, fmtShort(sp.onHand))),
+      splitBar(([
+        { label: 'На жизнь', value: Math.max(0, sp.onHand - sp.inSavings), tone: 'primary', note: fmtShort(Math.max(0, sp.onHand - sp.inSavings) as never) },
+        { label: 'В копилках', value: sp.inSavings, tone: 'good', note: fmtShort(sp.inSavings) },
+      ] satisfies FlowPart[]).filter((x) => x.value > 0)),
+      lockedLine ? h('div', { class: 'muted' }, lockedLine) : null),
+    goalsRow(o),
     // D218: квартира и машина — не деньги: отдельной строкой, чтобы «на счетах» не раздувалось на миллионы
     sp.property > 0 ? rows(row({ title: 'Имущество', sub: 'жильё, машина — в капитале, но не в деньгах', value: fmtShort(sp.property), href: '#/accounts' })) : null,
     roadCard(),
