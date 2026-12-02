@@ -17,12 +17,22 @@
 import { chromium } from 'playwright';
 import { serializeState } from '../engine/index';
 import { BASE, TODAY, STATES, SCREENS, put, todayOf } from './ui-states';
-import { FORBIDDEN, inPage, noAnchor } from './ui-rules';
+import { FORBIDDEN, inPage, noAnchor, wallOfText } from './ui-rules';
 
 /**
  * Экраны, на которых пока не за что зацепиться глазу (D240). Это долг, а не разрешение: список должен
  * убывать. Новый экран сюда не добавляется — он чинится. Когда экран починен, проверка сама об этом скажет.
+*/
+/**
+ * Стены текста, которые уже есть (D244). Тоже долг: список обязан только убывать,
+ * новый экран сюда не вписывается — он чинится.
  */
+const WALL_DEBT = new Set<string>([
+  'adv-scenarios', 'debts', 'explain-forecast', 'fc-draw', 'goals', 'import', 'income-item', 'income-result',
+  'install', 'manual', 'manual-flat', 'manual-level2', 'manual-new', 'markup', 'markup-uncat', 'new-type',
+  'oneoff-q', 'overview', 'path', 'pin', 'position', 'recurring-loan', 'setup', 'setup-obligations',
+]);
+
 const TEXT_ONLY = new Set([
   'fc-scenarios', 'fc-goal', 'income-kinds', 'explain-forecast', 'path-month',
   'goal-bind', 'plan-sheet', 'fc-draw', 'reserve-info', 'plan-own', 'setup-income', 'setup-obligations',
@@ -48,12 +58,12 @@ const POSITION_EXPECT: Record<string, { has: string[]; hasNot?: string[] }> = {
 };
 const POSITION_BANNED = /\b(безопасно|гарантированно|обеспечено)\b/i;
 
-const CONFIGURED = ['position', 'debt-new', 'debt-edit', 'plan-payoff', 'plan-study', 'plan-inst', 'plan-inst-result', 'explain-forecast', 'path', 'path-month', 'pin', 'income-more', 'forecast-more', 'baskets', 'basket-sheet', 'cushion', 'cushion-fill', 'distribute', 'a-to-b', 'to-date', 'folder-sheet', 'plan-job', 'plan-own', 'setaside-other', 'arrived-pick', 'goal-laptop', 'overview', 'explain-overview', 'help', 'data', 'prefs', 'fc-scenarios', 'fc-goal', 'goals', 'goal-new', 'goal-sheet', 'goal-fund', 'goal-edit', 'income', 'income-result', 'forecast', 'more', 'setup', 'import', 'markup', 'accounts', 'account-sheet', 'savings', 'incomes', 'income-kinds', 'debts', 'backup', 'install', 'rare', 'rare-manual', 'manual-new', 'income-item', 'position', 'advanced', 'adv-rules', 'adv-params', 'adv-scenarios'];
+const CONFIGURED = ['position', 'debt-new', 'debt-edit', 'plan-payoff', 'plan-study', 'plan-inst', 'plan-inst-result', 'explain-forecast', 'path', 'path-month', 'pin', 'income-more', 'forecast-more', 'baskets', 'basket-sheet', 'cushion', 'cushion-fill', 'distribute', 'a-to-b', 'to-date', 'folder-sheet', 'plan-job', 'plan-own', 'setaside-other', 'arrived-pick', 'goal-laptop', 'overview', 'explain-overview', 'help', 'data', 'prefs', 'fc-scenarios', 'fc-goal', 'goals', 'goal-new', 'goal-sheet', 'goal-fund', 'goal-edit', 'income', 'income-result', 'forecast', 'more', 'setup', 'import', 'markup', 'accounts', 'account-sheet', 'savings', 'incomes', 'income-kinds', 'debts', 'backup', 'install', 'rare', 'rare-manual', 'manual-new', 'income-item', 'position', 'advanced', 'adv-rules', 'adv-params', 'adv-scenarios', 'type-sheet', 'direction', 'road-how', 'ladder', 'new-type', 'goal-status', 'goal-history', 'goal-bind', 'goal-unfund', 'payments', 'income-kind', 'income-kind-new', 'income-new', 'excluded', 'trust', 'profile-more', 'save-where', 'save-cat', 'plan-sheet', 'plan-pick', 'fc-draw', 'reserve-info'];
 const PLAN: [string, string[]][] = [
   ['configured', CONFIGURED],
   // простой режим (D7): «Сегодня», «План», «Цели», «Ещё», «Прогноз» внутри «Ещё»
   ['simple', ['overview', 'explain-overview', 'position', 'goals', 'more', 'forecast']],
-  ['imported', ['start', 'start-savings', 'start-goals', 'overview', 'setup', 'setup-classes', 'setup-income', 'setup-obligations', 'setup-goals', 'markup', 'forecast', 'goals', 'debts']],
+  ['imported', ['start', 'start-savings', 'start-goals', 'overview', 'setup', 'setup-classes', 'setup-income', 'setup-obligations', 'setup-goals', 'markup', 'forecast', 'goals', 'debts', 'oneoff-q']],
   ['empty', ['overview', 'position', 'setup', 'goals', 'income', 'forecast', 'import', 'more']],
   ['broken', ['overview', 'goals', 'income', 'forecast', 'more', 'import']],
   // экран «Положение» во всех видах, в которых он рисуется по-разному (T16); «overview» — строка уровня и «Запас хватит на N мес.»
@@ -115,6 +125,11 @@ for (const scheme of ['light', 'dark'] as const) {
       // сокращается руками, когда экран починен
       if (anchor && !TEXT_ONLY.has(name)) problems.push(anchor);
       // ни один экран не шире телефона (T16)
+      // D244: адрес с «~» обязан открыть лист. Раньше лист мог вернуть null (неверный id в адресе),
+      // страница молча показывала экран под ним, и проверка писала «чисто» про экран, который никто не видел.
+      // D244: стены текста — долг. WALL_DEBT держит те, что уже есть; список обязан только уменьшаться.
+      if (!WALL_DEBT.has(name)) problems.push(...(await page.evaluate(wallOfText)));
+      if (hash.includes('~') && (await page.locator('.sheet').count()) === 0) problems.push(`лист не открылся — под адресом ${hash} показан экран, а не лист`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (overflow > 0) problems.push(`горизонтальная прокрутка: страница шире экрана на ${overflow} px`);
       if (name === 'position' && POSITION_EXPECT[stateName]) {

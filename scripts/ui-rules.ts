@@ -153,3 +153,29 @@ export function noAnchor(): string | null {
   if (text.length < 120) return null; // почти пустой экран ловится отдельным правилом
   return `нечем зацепить глаз: нет ни рисунка, ни крупного числа — самый большой текст ${Math.round(maxBig)} px против обычных ${Math.round(body)} px (${text.length} знаков)`;
 }
+
+/**
+ * Стена текста (D244): абзац, в котором нет ни одной зацепки — ни выделения, ни заголовка, ни числа крупнее.
+ * Владелец: «я не требовал исключительно картинки, есть куча способов — где-то внимание, где-то размер,
+ * где-то контур». Правило ловит обратное: сплошной ровный текст, по которому глазу не за что зацепиться.
+ * Возвращает список находок; пустой список — хорошо.
+ */
+export function wallOfText(): string[] {
+  const out: string[] = [];
+  const scope = document.querySelector('.sheet') ?? document.querySelector('.screen') ?? document.body;
+  const base = parseFloat(getComputedStyle(document.body).fontSize) || 16;
+  for (const el of scope.querySelectorAll('p, .muted, .one-line, .warnline, li')) {
+    const e = el as HTMLElement;
+    if (e.closest('details:not([open])')) continue;
+    const txt = (e.innerText ?? '').trim();
+    if (txt.length < 180) continue;
+    const cs = getComputedStyle(e);
+    // крупнее обычного, жирнее обычного, или внутри есть выделение — зацепка есть
+    const big = parseFloat(cs.fontSize) >= base * 1.15;
+    const bold = Number(cs.fontWeight) >= 600;
+    const marked = e.querySelector('strong, b, mark, .tag, .val, svg, a, [class*="bar"]') !== null;
+    if (big || bold || marked) continue;
+    out.push(`стена текста ${txt.length} знаков без единой зацепки: «${txt.slice(0, 44).replace(/\s+/g, ' ')}…»`);
+  }
+  return [...new Set(out)];
+}
