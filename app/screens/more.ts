@@ -48,7 +48,7 @@ export function renderMore(): HTMLElement {
   const attention = getDemo()
     ? []
     : ([
-    reconcileBad ? att('Сверка не сошлась', '#/data', 'bad') : null,
+    reconcileBad ? att('Сверка не сошлась', '#/import', 'bad') : null,
     bakRem.show ? att(st.lastBackupAt ? 'Пора сохранить копию' : 'Сохрани копию — её ещё нет', '#/backup', bakRem.level === 'bad' ? 'bad' : 'warn') : null,
     setupOpen ? att('Настройка', '#/setup', 'warn', o.hasData ? `${p.done} из ${p.total}` : 'начать') : null,
     !imported && !manualStartOf(st).ready ? att('Заполнить вручную', '#/manual', 'warn', 'истории нет') : null,
@@ -80,7 +80,10 @@ export function renderMore(): HTMLElement {
         row({ title: 'Счета', value: o.hasData ? String(accounts) : undefined, href: '#/accounts' }),
         row({ title: 'Доходы', value: noIncome ? 'нет' : String(st.settings.incomeSchedule.length), href: '#/incomes' }),
         row({ title: 'Долги и рассрочки', value: st.obligations.length ? String(st.obligations.length) : 'нет', href: '#/debts' }),
-        isSimpleMode(st.settings) ? null : row({ title: 'Разметка трат', href: '#/data' }),
+        // D246: раньше здесь была одна строка «Разметка трат» в экран-меню «Данные», а там — ещё четыре строки.
+        // Импорт и бэкап уже плитками выше, поэтому два оставшихся пункта встали сюда прямо.
+        isSimpleMode(st.settings) ? null : row({ title: 'Раскладка трат', sub: 'на что уходят деньги по категориям', href: '#/baskets' }),
+        isSimpleMode(st.settings) ? null : row({ title: 'Разметка подробно', sub: 'типы операций и правила', href: '#/markup' }),
       ),
     ),
     h(
@@ -93,29 +96,6 @@ export function renderMore(): HTMLElement {
   );
 }
 
-/** «Данные»: импорт из MoneyManager и бэкап приложения — оба про файлы с данными. */
-export function renderData(): HTMLElement {
-  const st = getState();
-  const o = ov();
-  const unclassified = o.classification?.unclassified.length ?? 0;
-  // D239: всё в этом списке — про бэкап, кроме копии настроек. Без бэкапа здесь не «данных пока нет»,
-  // а путь, которым человек уже пошёл: заполнено вручную
-  const imported = st.imported !== null;
-  const manual = manualStartOf(st);
-  const reconcileBad = imported && !o.reconcile?.ok;
-  return h(
-    'div',
-    { class: 'screen' },
-    rows(
-      row({ title: 'Импорт из MoneyManager', sub: imported ? `последний ${fmtDay(st.importedAt ?? today())} · ${reconcileBad ? 'сверка: расхождение' : 'сверка ✓'}` : 'бэкапа ещё не было', href: '#/import', mark: reconcileBad }),
-      imported ? null : row({ title: 'Заполнено вручную', sub: manual.ready ? `разделов открыто: ${manual.levels.filter((l) => l.done).length} из 3` : 'первый раздел не заполнен', href: '#/manual', mark: !manual.ready }),
-      row({ title: 'Бэкап приложения', sub: st.lastBackupAt ? `последний ${fmtDay(st.lastBackupAt)}` : 'ещё не скачивался', href: '#/backup' }),
-      imported ? row({ title: 'Раскладка трат', sub: 'повседневное, регулярное, разовое, долги', href: '#/baskets' }) : null,
-      imported ? row({ title: 'Разметка подробно', sub: unclassified ? `не размечено: ${unclassified}` : 'типы операций и правила', href: '#/markup', mark: unclassified > 0 }) : null,
-    ),
-    h('p', { class: 'one-line' }, 'Импорт — свежие операции из MoneyManager. Бэкап — копия всего, что ты настроил здесь.'),
-  );
-}
 
 /** «Настройки»: вид, установка (если ещё не установлено), редкое и для продвинутых. */
 /**

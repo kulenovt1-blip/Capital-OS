@@ -147,7 +147,7 @@ export const SCREENS: [string, string][] = [
   ['forecast', '#/forecast'], ['import', '#/import'], ['classes', '#/classes'], ['settings', '#/settings'], ['calc', '#/settings/calc'],
   ['more', '#/more'], ['markup', '#/markup'], ['accounts', '#/accounts'], ['incomes', '#/incomes'], ['debts', '#/debts'],
   ['setup-classes', '#/setup/classes'], ['setup-income', '#/setup/income'], ['setup-obligations', '#/setup/obligations'], ['setup-goals', '#/setup/goals'],
-  ['explain-overview', '#/overview~explain/overview'], ['help', '#/help'], ['data', '#/data'], ['prefs', '#/prefs'],
+  ['explain-overview', '#/overview~explain/overview'], ['help', '#/help'], ['prefs', '#/prefs'],
   ['fc-scenarios', '#/forecast~fc-scenarios'], ['fc-goal', '#/forecast~fc-goal/goal-trip'],
   ['goal-new', '#/goals~goal-new'], ['goal-sheet', '#/goals~goal/goal-trip'], ['goal-fund', '#/goals~goal-fund/goal-trip'], ['goal-edit', '#/goals~goal-edit/goal-trip'],
   ['backup', '#/backup'], ['install', '#/install'], ['rare', '#/rare'], ['advanced', '#/advanced'], ['adv-rules', '#/advanced/rules'], ['adv-params', '#/advanced/params'], ['adv-scenarios', '#/advanced/scenarios'],

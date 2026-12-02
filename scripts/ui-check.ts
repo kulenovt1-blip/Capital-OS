@@ -54,7 +54,7 @@ const POSITION_EXPECT: Record<string, { has: string[]; hasNot?: string[] }> = {
 };
 const POSITION_BANNED = /\b(безопасно|гарантированно|обеспечено)\b/i;
 
-const CONFIGURED = ['position', 'debt-new', 'debt-edit', 'plan-payoff', 'plan-study', 'plan-inst', 'plan-inst-result', 'explain-forecast', 'path', 'path-month', 'pin', 'income-more', 'forecast-more', 'baskets', 'basket-sheet', 'cushion', 'cushion-fill', 'distribute', 'to-date', 'folder-sheet', 'plan-job', 'plan-own', 'setaside-other', 'arrived-pick', 'goal-laptop', 'overview', 'explain-overview', 'help', 'data', 'prefs', 'fc-scenarios', 'fc-goal', 'goals', 'goal-new', 'goal-sheet', 'goal-fund', 'goal-edit', 'income', 'income-result', 'forecast', 'more', 'setup', 'import', 'markup', 'accounts', 'account-sheet', 'savings', 'incomes', 'income-kinds', 'debts', 'backup', 'install', 'rare', 'rare-manual', 'manual-new', 'income-item', 'position', 'advanced', 'adv-rules', 'adv-params', 'adv-scenarios', 'type-sheet', 'direction', 'road-how', 'ladder', 'new-type', 'goal-status', 'goal-history', 'goal-bind', 'goal-unfund', 'income-kind', 'income-kind-new', 'income-new', 'trust', 'save-where', 'save-cat', 'plan-sheet', 'plan-pick', 'fc-draw', 'reserve-info'];
+const CONFIGURED = ['position', 'debt-new', 'debt-edit', 'plan-payoff', 'plan-study', 'plan-inst', 'plan-inst-result', 'explain-forecast', 'path', 'path-month', 'pin', 'income-more', 'forecast-more', 'baskets', 'basket-sheet', 'cushion', 'cushion-fill', 'distribute', 'to-date', 'folder-sheet', 'plan-job', 'plan-own', 'setaside-other', 'arrived-pick', 'goal-laptop', 'overview', 'explain-overview', 'help', 'prefs', 'fc-scenarios', 'fc-goal', 'goals', 'goal-new', 'goal-sheet', 'goal-fund', 'goal-edit', 'income', 'income-result', 'forecast', 'more', 'setup', 'import', 'markup', 'accounts', 'account-sheet', 'savings', 'incomes', 'income-kinds', 'debts', 'backup', 'install', 'rare', 'rare-manual', 'manual-new', 'income-item', 'position', 'advanced', 'adv-rules', 'adv-params', 'adv-scenarios', 'type-sheet', 'direction', 'road-how', 'ladder', 'new-type', 'goal-status', 'goal-history', 'goal-bind', 'goal-unfund', 'income-kind', 'income-kind-new', 'income-new', 'trust', 'save-where', 'save-cat', 'plan-sheet', 'plan-pick', 'fc-draw', 'reserve-info'];
 const PLAN: [string, string[]][] = [
   ['configured', CONFIGURED],
   // простой режим (D7): «Сегодня», «План», «Цели», «Ещё», «Прогноз» внутри «Ещё»
@@ -67,11 +67,11 @@ const PLAN: [string, string[]][] = [
   // D235: вопрос «это кредит?» — сам лист, строка в списке обязательств, «Требует внимания» на обзоре и связка с жильём
   ['rec-loan', ['recurring-loan', 'debts', 'overview', 'manual-flat']],
   // D237: вопрос про траты без категории — на «Раскладке трат», в «Требует внимания» и в шагах настройки
-  ['no-cats', ['markup-uncat', 'markup', 'overview', 'setup', 'data']],
+  ['no-cats', ['markup-uncat', 'markup', 'overview', 'setup']],
   // D239: ручной старт — пустой, заполненный и момент сравнения с записями
   ['manual-empty', ['overview', 'manual', 'setup']],
-  ['manual', ['manual', 'manual-level2', 'overview', 'position', 'goals', 'forecast', 'setup', 'data', 'more']],
-  ['manual-vs', ['manual-compare', 'overview', 'data']],
+  ['manual', ['manual', 'manual-level2', 'overview', 'position', 'goals', 'forecast', 'setup', 'more']],
+  ['manual-vs', ['manual-compare', 'overview']],
 ];
 const TRUST_SCREENS = new Set(['overview', 'goals', 'income', 'forecast', 'more']);
 

@@ -167,7 +167,7 @@ export function renderManual(section?: string): HTMLElement {
       h('div', { class: 'card stack' },
         h('strong', null, 'Бэкап уже загружен'),
         h('p', { class: 'muted' }, 'Числа считаются по записям — это точнее любой оценки. Здесь можно поправить то, чего в MoneyManager нет: счёта вне банка, доход и обязательные платежи.'),
-        h('a', { class: 'btn wide', href: '#/data' }, 'Открыть данные')),
+        h('a', { class: 'btn wide', href: '#/import' }, 'Загрузить бэкап')),
     );
   } else {
     root.append(

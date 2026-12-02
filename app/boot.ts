@@ -14,7 +14,7 @@ import { renderForecastSimple } from './screens/forecast-simple';
 import { renderStart } from './screens/start';
 import { renderBaskets } from './screens/baskets';
 import { renderForecast } from './screens/forecast';
-import { renderData, renderMore, renderPrefs } from './screens/more';
+import { renderMore, renderPrefs } from './screens/more';
 import { renderHelp } from './screens/help';
 import { maybeShowWhatsNew } from './whatsnew';
 import { renderMonths } from './screens/monthly';
@@ -37,7 +37,7 @@ addRoute({ path: 'income-more', title: 'Другие способы', nav: 'more
 addRoute({ path: 'forecast', title: 'Прогноз', nav: 'forecast', simpleParent: 'more', render: (r) => renderForecastSimple(r) });
 addRoute({ path: 'forecast-more', title: 'Хуже или лучше', nav: 'forecast', parent: 'forecast', render: (r) => renderForecast(r) });
 addRoute({ path: 'start', title: 'Настроим за минуту', nav: 'overview', lock: true, render: (r, sec) => renderStart(r, sec) });
-addRoute({ path: 'baskets', title: 'Раскладка трат', nav: 'more', parent: 'data', render: (r) => renderBaskets(r) });
+addRoute({ path: 'baskets', title: 'Раскладка трат', nav: 'more', parent: 'more', render: (r) => renderBaskets(r) });
 addRoute({ path: 'position', title: 'Финансовый профиль', simpleTitle: 'План', nav: 'position', render: () => renderPosition() });
 addRoute({ path: 'path', title: 'Пройденный путь', nav: 'position', parent: 'position', simpleParent: 'position', render: (r) => renderPath(r) });
 addRoute({ path: 'more', title: 'Ещё', nav: 'more', render: () => renderMore() });
@@ -45,16 +45,15 @@ addRoute({ path: 'setup', title: 'Настроим за 5 минут', nav: 'mor
 addRoute({ path: 'months', title: 'Итоги месяцев', nav: 'more', parent: 'more', render: () => renderMonths() });
 addRoute({ path: 'examples', title: 'На примере', nav: 'more', parent: 'more', render: () => renderExamples() });
 addRoute({ path: 'help', title: 'Как пользоваться', nav: 'more', parent: 'more', render: () => renderHelp() });
-addRoute({ path: 'data', title: 'Данные', nav: 'more', parent: 'more', render: () => renderData() });
 addRoute({ path: 'prefs', title: 'Настройки', nav: 'more', parent: 'more', render: () => renderPrefs() });
-addRoute({ path: 'import', title: 'Импорт', nav: 'more', parent: 'data', render: (r) => renderImport(r) });
+addRoute({ path: 'import', title: 'Импорт', nav: 'more', parent: 'more', render: (r) => renderImport(r) });
 // D239: ручной старт без истории — вход для человека, у которого ещё нет бэкапа
 addRoute({ path: 'manual', title: 'Заполнить вручную', nav: 'more', parent: 'more', render: (_r, sec) => renderManual(sec) });
 addRoute({ path: 'markup', title: 'Разметка', nav: 'more', parent: 'more', render: (r, sec) => renderClasses(r, sec) });
 addRoute({ path: 'accounts', title: 'Счета', nav: 'more', parent: 'more', render: (_r, sec) => renderAccounts(sec) });
 addRoute({ path: 'incomes', title: 'Доходы', nav: 'more', parent: 'more', render: () => renderIncomes() });
 addRoute({ path: 'debts', title: 'Долги и рассрочки', nav: 'more', parent: 'more', render: () => renderDebts() });
-addRoute({ path: 'backup', title: 'Бэкап', nav: 'more', parent: 'data', render: () => renderBackup() });
+addRoute({ path: 'backup', title: 'Бэкап', nav: 'more', parent: 'more', render: () => renderBackup() });
 addRoute({ path: 'view', title: 'Вид', nav: 'more', parent: 'prefs', render: (r) => renderView(r) });
 addRoute({ path: 'install', title: 'Установить', nav: 'more', parent: 'prefs', render: () => renderInstall() });
 addRoute({ path: 'rare', title: 'Редкое', nav: 'more', parent: 'prefs', render: (_r, sec) => renderRare(sec) });
