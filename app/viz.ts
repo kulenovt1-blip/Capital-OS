@@ -62,11 +62,12 @@ export function flowBar(parts: readonly FlowPart[]): HTMLElement {
     .filter((x) => x.value > 0)
     .map((x) => {
       const share = x.value / total;
-      return h('div', { class: `seg t-${x.tone}`, style: `width:${(share * 100).toFixed(2)}%`, title: `${x.label}: ${pctText(share)}` }, share >= 0.12 ? pctText(share) : '');
+      // сумма стоит в самом сегменте, а не в подписи под ним: число там, где полоса, и подпись влезает в одну строку
+      return h('div', { class: `seg t-${x.tone}`, style: `width:${(share * 100).toFixed(2)}%`, title: `${x.label}: ${pctText(share)}${x.note ? ` · ${x.note}` : ''}` }, share >= 0.16 && x.note ? x.note : share >= 0.12 ? pctText(share) : '');
     });
   return h('div', { class: 'viz-flow' },
     h('div', { class: 'viz-flow-bar' }, ...segs),
-    h('div', { class: 'viz-flow-keys' }, ...parts.filter((x) => x.value > 0).map((x) => h('span', { class: 'key' }, h('s', { class: `t-${x.tone}` }), `${x.label}${x.note ? ` ${x.note}` : ''}`))));
+    h('div', { class: 'viz-flow-keys' }, ...parts.filter((x) => x.value > 0).map((x) => h('span', { class: 'key' }, h('s', { class: `t-${x.tone}` }), x.label))));
 }
 
 /** Лесенка ступеней: пройденные сплошные, текущая с номером, следующая пунктиром. */
@@ -125,21 +126,40 @@ export function arc(p: { value: number; max?: number; label: string }): HTMLElem
 export interface AreaItem { label: string; value: number; note?: string; href?: string }
 
 /** Карта площадей: площадь блока равна доле. Первый — крупный слева, остальные столбиком справа. */
-export function areaMap(items: readonly AreaItem[], opts: { height?: number } = {}): HTMLElement {
-  const live = items.filter((x) => x.value > 0).slice(0, 6);
-  if (!live.length) return h('div', { class: 'muted' }, 'Нечего показать');
+export function areaMap(items: readonly AreaItem[], opts: { height?: number; restLabel?: string } = {}): HTMLElement {
+  const all = items.filter((x) => x.value > 0).slice().sort((a, b) => b.value - a.value);
+  if (!all.length) return h('div', { class: 'muted' }, 'Нечего показать');
+  const H = opts.height ?? 280;
+  // плитка ниже 48 px не вмещает строку подписи и мала как цель для пальца (минимум 44),
+  // поэтому мелкие сливаются в «остальное»: берём столько плиток, сколько читается и нажимается
+  const MIN_PX = 48;
+  const pack = (n: number): AreaItem[] =>
+    n >= all.length ? all.slice() : [...all.slice(0, n - 1), { label: opts.restLabel ?? 'остальное', value: all.slice(n - 1).reduce((a, x) => a + x.value, 0) }];
+  let live = pack(Math.min(5, all.length));
+  for (let n = Math.min(5, all.length); n >= 2; n--) {
+    const cand = pack(n);
+    const col = cand.slice(1);
+    const colTotal = col.reduce((a, x) => a + x.value, 0) || 1;
+    if (!col.length || Math.min(...col.map((x) => (x.value / colTotal) * H)) >= MIN_PX) {
+      live = cand;
+      break;
+    }
+  }
   const total = live.reduce((a, x) => a + x.value, 0);
   const [first, ...rest] = live;
   const restTotal = rest.reduce((a, x) => a + x.value, 0);
-  const cell = (x: AreaItem, i: number, style: string): HTMLElement => {
+  const cell = (x: AreaItem, i: number, style: string, px: number): HTMLElement => {
     const share = x.value / total;
-    const body = [h('span', { class: 'n' }, x.label), h('span', { class: 'a' }, `${x.note ?? ''}${x.note ? ' · ' : ''}${pctText(share)}`)];
-    return x.href ? h('a', { class: `viz-area-cell c${i % 5}`, style, href: x.href }, ...body) : h('div', { class: `viz-area-cell c${i % 5}`, style }, ...body);
+    const amount = `${x.note ?? ''}${x.note ? ' · ' : ''}${pctText(share)}`;
+    // в низкой плитке две строки не помещаются и обрезаются на половине буквы — там одна строка
+    const body = px < 62 ? [h('span', { class: 'n' }, `${x.label} · ${pctText(share)}`)] : [h('span', { class: 'n' }, x.label), h('span', { class: 'a' }, amount)];
+    const cls = `viz-area-cell c${i % 5}${px < 62 ? ' tiny' : ''}`;
+    return x.href ? h('a', { class: cls, style, href: x.href }, ...body) : h('div', { class: cls, style }, ...body);
   };
   const firstShare = first!.value / total;
-  return h('div', { class: 'viz-area', style: `height:${opts.height ?? 280}px` },
-    cell(first!, 0, `width:${(firstShare * 100).toFixed(1)}%`),
-    rest.length ? h('div', { class: 'viz-area-col' }, ...rest.map((x, i) => cell(x, i + 1, `height:${((x.value / restTotal) * 100).toFixed(1)}%`))) : null);
+  return h('div', { class: 'viz-area', style: `height:${H}px` },
+    cell(first!, 0, `width:${(firstShare * 100).toFixed(1)}%`, H),
+    rest.length ? h('div', { class: 'viz-area-col' }, ...rest.map((x, i) => cell(x, i + 1, `height:${((x.value / restTotal) * 100).toFixed(1)}%`, (x.value / restTotal) * H))) : null);
 }
 
 export interface TimelineItem {
@@ -219,4 +239,14 @@ export function compareBars(p: {
     h('div', { class: 'viz-cmp-legend' },
       h('div', { class: 'viz-cmp-col' }, h('div', { class: 'viz-cmp-lbl' }, p.left.label), h('div', { class: 'viz-cmp-val' }, p.left.note ?? '')),
       h('div', { class: 'viz-cmp-col' }, h('div', { class: 'viz-cmp-lbl' }, p.right.label), h('div', { class: `viz-cmp-val ${grew ? 't-good' : 't-bad'}` }, p.right.note ?? ''))));
+}
+
+/**
+ * Доля одной строки от целого (D243): тонкая полоса под названием в списке.
+ * Форма та же, что у `flowBar`, только одна часть — в списке категорий или счетов
+ * она показывает, на что уходит больше, без сравнения чисел глазами.
+ */
+export function shareBar(fraction: number, tone: 'primary' | 'good' | 'warn' | 'bad' = 'primary'): HTMLElement {
+  const w = Math.max(1, Math.min(100, fraction * 100));
+  return h('span', { class: `viz-share t-${tone}`, 'aria-hidden': 'true' }, h('i', { style: `width:${w.toFixed(1)}%` }));
 }

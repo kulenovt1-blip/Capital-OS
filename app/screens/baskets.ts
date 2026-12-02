@@ -10,7 +10,8 @@ import { field, h } from '../dom';
 import { act, getState, today } from '../store';
 import { ov } from '../ctx';
 import { catName, categoryRows, type CatRow } from '../blocks';
-import { fmt, fmtDay, row, rows, sub } from '../ui';
+import { fmt, fmtDay, fmtShort, row, rows, sub } from '../ui';
+import { areaMap, shareBar } from '../viz';
 import { defineSheet, closeSheet, refresh, sheetHref } from '../main';
 
 const ORDER: Basket[] = ['everyday', 'regular', 'oneoff', 'debts'];
@@ -162,9 +163,28 @@ export function renderBaskets(_rerender: () => void): HTMLElement {
     const k = oneoffOf(reg.find((c) => c.id === r.current));
     return k ? ` · ${ONEOFF_LABELS[k]}` : '';
   };
+  // D243: у каждой строки — полоса доли от всех трат. Раньше, чтобы понять, что продукты в пятнадцать раз
+  // больше связи, нужно было сравнить два числа глазами: «70 опер. · 492 858 ₸» против «8 опер. · 31 920 ₸».
+  const spendTotal = ORDER.flatMap((b) => by.get(b) ?? []).reduce((a, r) => a + Number(r.total), 0);
   const line = (r: CatRow, b?: Basket) =>
-    row({ title: catName(r.cat), sub: `${r.count} опер. · ${fmt(r.total as never)}${b === 'oneoff' ? oneoffSub(r) : ''}${auto.has(r.cat.id) && b !== 'check' ? ' · по названию — проверь' : ''}`, href: sheetHref('basket', r.cat.id) });
-  root.append(h('p', { class: 'one-line' }, 'Приложение разложило категории само — по названию. Нажми на категорию, чтобы переложить или переименовать.'));
+    row({
+      title: catName(r.cat),
+      sub: h('span', { class: 'cat-sub' },
+        spendTotal > 0 && b !== 'check' ? shareBar(Number(r.total) / spendTotal) : null,
+        h('span', null, `${r.count} опер. · ${fmt(r.total as never)}${b === 'oneoff' ? oneoffSub(r) : ''}${auto.has(r.cat.id) && b !== 'check' ? ' · по названию — проверь' : ''}`)),
+      href: sheetHref('basket', r.cat.id),
+    });
+  // карта площадей: на что уходит больше всего — видно размером, а не чтением чисел
+  const top = ORDER.flatMap((b) => by.get(b) ?? [])
+    .map((r) => ({ label: catName(r.cat), value: Number(r.total), note: fmtShort(r.total as never), href: sheetHref('basket', r.cat.id) }))
+    .filter((x) => x.value > 0)
+    .sort((a, b2) => b2.value - a.value);
+  if (top.length >= 2) {
+    root.append(h('div', { class: 'card stack' },
+      h('div', { class: 'viz-head' }, h('strong', null, 'На что уходит'), h('span', { class: 'muted' }, `всего ${fmtShort(spendTotal as never)}`)),
+      areaMap(top, { height: 260, restLabel: 'остальное' }),
+      h('p', { class: 'muted' }, 'Размер — доля трат за всё время. Нажми на часть, чтобы посмотреть категорию: там её можно переложить или переименовать. Разложено по названиям — проверь.')));
+  }
   // не узнанные — первыми и с последствием в деньгах (D104)
   const check = by.get('check') ?? [];
   if (check.length) {

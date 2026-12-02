@@ -7,11 +7,11 @@ import { addDays, arrivedIncomes, buildSimInput, expensePart, cushionState, cush
 import { h } from '../dom';
 import { pickBackup } from './import';
 import { act, getDemo, getState, today } from '../store';
-import { badAccounts, ov, positionNow, progress, reserveCtx } from '../ctx';
+import { ov, positionNow, progress, reserveCtx } from '../ctx';
 import { firstStepOf, roadOf } from '../road';
 import { unassignedSavings } from '../../engine/index';
 import { attentionItems } from '../attention';
-import { attention, fmt, fmtDay, fmtShort, hero, info, monthGen, monthTo, newId, nWord, row, rows, sub, whenAvailable } from '../ui';
+import { attention, fmt, fmtDay, fmtShort, hero, info, monthGen, monthTo, newId, nWord, row, rows, sub } from '../ui';
 import { dayStrip, flowBar, ladder, splitBar, vessel, type FlowPart } from '../viz';
 import { registerExplain } from '../explain';
 import { defineSheet, go, refresh, sheetHref } from '../main';
@@ -42,12 +42,12 @@ export function topGoals(o: Overview): GoalNode[] {
   return o.goalTree.filter((n) => n.goal.status === 'active' && !n.goal.folder && n.goal.targetMin > 0).slice(0, 3);
 }
 
-export function goalsRow(o: Overview): HTMLElement | null {
+export function goalsVessels(o: Overview): HTMLElement | null {
   const active = o.goalTree.filter((n) => n.goal.status === 'active' && !n.goal.folder && n.goal.targetMin > 0);
   if (!active.length) return null;
   const top = active.slice(0, 3);
-  return h('a', { class: 'card stack', href: '#/goals' },
-    h('div', { class: 'viz-head' }, h('strong', null, 'Копилки'), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
+  return h('a', { class: 'stack goals-in-money', href: '#/goals' },
+    h('div', { class: 'viz-head' }, h('span', { class: 'muted' }, 'в копилках лежит на'), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
     h('div', { class: 'viz-vessels' }, top.map((n) => vessel({
       label: n.goal.title,
       fill: Math.min(1000, n.pctPermille) / 1000,
@@ -69,13 +69,14 @@ export function monthFlow(o: Overview): HTMLElement | null {
   const usual = o.spend.usualMonthly;
   if (income <= 0 || must + usual <= 0) return null;
   const left = Math.max(0, income - must - usual);
-  return h('div', { class: 'card stack' },
-    h('div', { class: 'viz-head' }, h('strong', null, 'Куда уходит месяц'), h('span', { class: 'muted' }, `доход ${fmtShort(income as never)}`)),
+  return h('a', { class: 'card stack', href: '#/baskets' },
+    h('div', { class: 'viz-head' }, h('strong', null, 'Куда уходит месяц'), h('span', { class: 'muted' }, `доход ${fmtShort(income as never)} ›`)),
     flowBar([
       { label: 'Обязательное', value: must, tone: 'warn', note: fmtShort(must) },
       { label: 'Обычное', value: usual, tone: 'primary', note: fmtShort(usual) },
       { label: 'Остаётся', value: left, tone: 'good', note: fmtShort(left as never) },
-    ]));
+    ]),
+);
 }
 
 function freeChain(o: Overview): HTMLElement {
@@ -449,11 +450,9 @@ export function renderOverview(): HTMLElement {
   autoTour('overview', '#/overview', spendTour);
   const c = o.capital;
   const sp = o.spend;
-  const bad = badAccounts();
   const p = progress();
   const items = attentionItems();
   const till = addDays(today(), 30);
-  const total30 = o.upcoming30.reduce((s, u) => s + u.amount, 0);
   const shown = c.accounts.filter((x) => !x.excluded);
   const excluded = c.accounts.filter((x) => x.excluded);
   // по каждой дате — своя сумма (D103): «320 000 с 05.12» вместо «20 000 с 05.12 и 300 000 с 01.02» вводило в заблуждение
@@ -463,54 +462,15 @@ export function renderOverview(): HTMLElement {
       ? `из них ${fmt(groups[0]!.amount)} снять можно с ${fmtDay(groups[0]!.date)}`
       : `пока не снять: ${groups.slice(0, 2).map((g) => `${fmt(g.amount)} до ${fmtDay(g.date)}`).join(', ')}${groups.length > 2 ? ` и ещё ${groups.length - 2}` : ''}`
     : null;
-  // платежи на 30 дней — отдельной строкой; в простом режиме платёж на экране «Сегодня» (D7)
-  const paymentsRow = o.upcoming30.length
-    ? h(
-        'details',
-        { class: 'rows acc', 'data-key': 'overview:payments', 'data-tour': 'payments' },
-        h(
-          'summary',
-          { class: 'row' },
-          h('div', { class: 'main' }, h('div', { class: 'title' }, 'Платежи на 30 дней'), h('div', { class: 'rsub' }, nWord(o.upcoming30.length, 'платёж', 'платежа', 'платежей'))),
-          h('div', { class: 'val' }, fmtShort(total30 as never)),
-          h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'),
-        ),
-        o.upcoming30.map((u) => row({ title: `${u.title}${u.owner === 'family' ? ' (семья)' : ''}`, sub: fmtDay(u.date), value: fmt(u.amount), cls: 'sub-row' })),
-      )
-    : null;
-  const details = h(
-    'details',
-    { class: 'fold', 'data-key': 'overview:details', 'data-tour': 'details', open: getState().settings.showDetails ? true : undefined },
-    h('summary', null, 'Подробнее: капитал, долги, все счета'),
-    h(
-      'div',
-      { class: 'stack' },
-      h(
-        'div',
-        { class: 'cells' },
-        h('a', { class: 'cell', href: sheetHref('explain', 'overview') }, h('div', { class: 'k' }, 'Капитал', info('net')), h('div', { class: 'v' }, fmt(c.net))),
-        c.liabilities.total ? h('a', { class: 'cell', href: '#/debts' }, h('div', { class: 'k' }, 'Долги', info('liabilities')), h('div', { class: 'v' }, fmt(c.liabilities.total))) : null,
-      ),
-      sub('Счета'),
-      rows(
-        shown.map((x) =>
-          row({
-            title: h('span', null, x.title, x.source === 'savings_flow' ? h('span', null, ' ', h('span', { class: 'tag warn' }, 'оценка')) : null),
-            sub: [sp.kinds[x.accountId] === 'savings' ? 'копилка' : 'для трат', whenAvailable(x.liquidity)].filter(Boolean).join(' · '),
-            value: fmt(x.balance),
-            mark: bad.has(x.accountId),
-          }),
-        ),
-        excluded.length ? row({ title: `Не учитываются (${excluded.length})`, sub: 'в капитал не входят', href: sheetHref('excluded') }) : null,
-      ),
-    ),
-  );
-  // этап 2: пять блоков — главное число, счета, ступень с запасом, платежи, «Нужно решение»; остальное — в «Подробнее» и в «Как посчитано»
+  // D243: пять блоков — сколько свободно, куда уходит месяц, сколько всего и на что копится, ступень, «Нужно решение».
+  // «Платежи на 30 дней» и «Подробнее: капитал, долги, счета» убраны: первое — то же число, что в ленте месяца,
+  // второе существовало только ради навигации, а капитал, долги и счета есть на «Профиле» и во вкладке «Ещё»
   const decisions = decisionRow(items, p.done < p.total ? p : undefined);
   return h(
     'div',
     { class: 'screen' },
     tagged(heroBlock(o), 'hero'),
+    monthFlow(o),
     firstRunCard(),
     arrivedCard(),
     monthlyCard(),
@@ -524,14 +484,16 @@ export function renderOverview(): HTMLElement {
         { label: 'На жизнь', value: Math.max(0, sp.onHand - sp.inSavings), tone: 'primary', note: fmtShort(Math.max(0, sp.onHand - sp.inSavings) as never) },
         { label: 'В копилках', value: sp.inSavings, tone: 'good', note: fmtShort(sp.inSavings) },
       ] satisfies FlowPart[]).filter((x) => x.value > 0)),
-      lockedLine ? h('div', { class: 'muted' }, lockedLine) : null),
-    goalsRow(o),
+      lockedLine ? h('div', { class: 'muted' }, lockedLine) : null,
+      goalsVessels(o)),
     // D218: квартира и машина — не деньги: отдельной строкой, чтобы «на счетах» не раздувалось на миллионы
     sp.property > 0 ? rows(row({ title: 'Имущество', sub: 'жильё, машина — в капитале, но не в деньгах', value: fmtShort(sp.property), href: '#/accounts' })) : null,
     roadCard(),
     cushionRow(o),
-    paymentsRow,
+    // D243: тот же 45 тыс ₸, что в сегменте «Обязательное» ленты месяца, двумя блоками ниже.
+    // Список платежей по датам — в «Долгах и рассрочках» и по входу из ленты.
     decisions,
-    details,
+    // D243: «Подробнее: капитал, долги, все счета» — единственный блок «Обзора», который существовал только ради навигации.
+    // Капитал есть на «Профиле», долги и счета — во вкладке «Ещё» и в карточке «Всего на счетах». Место отдано ленте месяца.
   );
 }

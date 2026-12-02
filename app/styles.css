@@ -11,6 +11,7 @@
   --bg: #edf1f2; --surface: #ffffff; --surface-sunken: #d3e4e6; --surface-inverse: #0b6b72; --on-inverse: #ffffff; --on-inverse-muted: #e3f4f5;
   --ink: #10222b; --ink-2: #34505c; --muted: #4d6570; --line: #d3e4e6; --line-strong: #b4ccd0; --divider: #e3eef0;
   --primary: #0b6b72; --on-primary: #ffffff; --accent: #0b6b72; --threshold: #c2571a;
+  --area-0: #0b6b72; --area-0-ink: #ffffff; --area-1: #b14d14; --area-1-ink: #ffffff; --area-2: #11704f; --area-2-ink: #ffffff; --area-3: #2f6f75; --area-3-ink: #ffffff; --area-4: #cfe0e3; --area-4-ink: #10222b;
   --good: #1f7a3a; --good-tint: #e2f0e5; --on-good-tint: #1a5e2f;
   --warn: #8a4210; --warn-tint: #fdeedd; --on-warn-tint: #6b3208; --warn-line: #efc9a3;
   --bad: #a82a19; --bad-tint: #fbe7e3; --on-bad-tint: #7f1d10; --bad-line: #e6c3bc;
@@ -27,6 +28,7 @@
   --bg: #0e1a1f; --surface: #16262d; --surface-sunken: #1f343c; --surface-inverse: #0f5d64; --on-inverse: #ffffff; --on-inverse-muted: #d4eef0;
   --ink: #e8f1f3; --ink-2: #c3d5da; --muted: #9db5bc; --line: #26414a; --line-strong: #3a5a65; --divider: #1f343c;
   --primary: #4fc3cb; --on-primary: #06262a; --accent: #4fc3cb; --threshold: #f08a4b;
+  --area-0: #4fc3cb; --area-0-ink: #06262a; --area-1: #f08a4b; --area-1-ink: #06262a; --area-2: #3ccf98; --area-2-ink: #06262a; --area-3: #2a6a72; --area-3-ink: #e8f1f3; --area-4: #44606a; --area-4-ink: #e8f1f3;
   --good: #5cc27a; --good-tint: #16301f; --on-good-tint: #bfe8c9;
   --warn: #f0a064; --warn-tint: #3a2412; --on-warn-tint: #f6d3b4; --warn-line: #6b4524;
   --bad: #ff8f7e; --bad-tint: #3d1a15; --on-bad-tint: #ffcfc7; --bad-line: #6e3028; --on-bad: #2a0b06;
@@ -1066,12 +1068,17 @@ a.rd-link:active { opacity: 0.6; }
 .viz-area-col { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .viz-area-cell { border-radius: 14px; padding: 11px 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; color: var(--on-primary); text-decoration: none; min-width: 0; overflow: hidden; }
 .viz-area-cell .n { font-size: calc(14px * var(--fz)); font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.viz-area-cell .a { font-size: calc(12px * var(--fz)); font-weight: 700; opacity: 0.85; }
-.viz-area-cell.c0 { background: var(--primary); }
-.viz-area-cell.c1 { background: var(--threshold); }
-.viz-area-cell.c2 { background: var(--series-3); }
-.viz-area-cell.c3 { background: color-mix(in srgb, var(--primary) 55%, var(--surface)); }
-.viz-area-cell.c4 { background: var(--line-strong); }
+.viz-area-cell .a { font-size: calc(13px * var(--fz)); font-weight: 700; }
+/*
+ * Пары «фон — текст» для плиток заданы явно, а не через --on-primary: в светлой теме белый текст
+ * на зелёном давал контраст 2,8. И без color-mix: вычисленный цвет приходит как color(srgb …),
+ * а проверка контраста читает только rgb() и считает такую плитку прозрачной.
+ */
+.viz-area-cell.c0 { background: var(--area-0); color: var(--area-0-ink); }
+.viz-area-cell.c1 { background: var(--area-1); color: var(--area-1-ink); }
+.viz-area-cell.c2 { background: var(--area-2); color: var(--area-2-ink); }
+.viz-area-cell.c3 { background: var(--area-3); color: var(--area-3-ink); }
+.viz-area-cell.c4 { background: var(--area-4); color: var(--area-4-ink); }
 
 /* лента событий */
 .viz-time-row { display: flex; gap: 12px; }
@@ -1104,8 +1111,8 @@ a.rd-link:active { opacity: 0.6; }
 .viz-vessels { display: flex; gap: 12px; align-items: flex-start; }
 .viz-vessels > * { flex: 1 1 0; min-width: 0; }
 .viz-vessel { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.viz-vessel-art { width: 100%; max-width: 72px; }
-.viz-vessel-label { font-size: calc(13px * var(--fz)); text-align: center; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.viz-vessel-art { width: 100%; max-width: 54px; }
+.viz-vessel-label { font-size: calc(13px * var(--fz)); text-align: center; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
 .viz-vessel-note { font-size: calc(13px * var(--fz)); color: var(--muted); text-align: center; }
 .viz-vessel-num.on-fill { fill: #06211d; }
 a.card, a.card * { text-decoration: none; }
@@ -1130,3 +1137,14 @@ a.card .viz-head strong { text-decoration: underline; text-underline-offset: 3px
 .viz-vessel-art > svg, .viz-cmp-art > svg, .viz-ladder > svg, .viz-ring > svg, .viz-arc > svg, .viz-spark > svg { display: block; width: 100%; height: auto; }
 .rd-cond-long { font-size: calc(14px * var(--fz)); font-weight: 700; color: var(--warn); }
 .rd-cond.ok .rd-cond-long { color: var(--good); }
+/* копилки внутри карточки «Всего на счетах» (D243): один предмет — одна карточка */
+.goals-in-money { display: block; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider); }
+a.goals-in-money, a.goals-in-money * { text-decoration: none; }
+/* доля строки в списке (D243) */
+.viz-share { display: block; height: 4px; border-radius: 2px; background: var(--surface-sunken); margin: 5px 0 6px; max-width: 220px; }
+.viz-share > i { display: block; height: 100%; border-radius: 2px; background: var(--t); }
+.viz-area-cell.tiny { justify-content: center; }
+.viz-area-cell.tiny .n { font-size: calc(13px * var(--fz)); }
+/* правая колонка не уже цели для пальца: при доле первой плитки 90 % она сжималась до 40 px (D243) */
+.viz-area > .viz-area-cell:first-child { flex: 0 1 auto; min-width: 88px; }
+.viz-area-col { min-width: 104px; }

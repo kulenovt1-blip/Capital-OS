@@ -11,7 +11,6 @@ import { act, getDemo, getState, today } from '../store';
 import { isSimpleMode } from '../../engine/index';
 import { WEAK_NONE_FROM, shownScore } from '../../engine/position/view';
 import { ov, positionNow, reserveCtx, trust } from '../ctx';
-import { monthFlow } from './overview';
 import { fmt, fmtShort, hero, info, monthTo, row, rows, sub } from '../ui';
 import { reserveRouteParts, setRouteTarget, ROUTE_PLAN_PREFIX } from './plan-how';
 import { defineSheet, sheetHref } from '../main';
@@ -655,9 +654,6 @@ export function renderPosition(): HTMLElement {
     return root;
   }
   root.append(levelCard(v));
-  // D241: «куда уходит месяц» — на «Профиле»: здесь про устройство денег, а «Обзор» отвечает «сколько можно тратить»
-  const flow = monthFlow(ov());
-  if (flow) root.append(flow);
   const ei = endedIncomeBlock(v);
   if (ei) root.append(ei);
   // первый заход на «Профиль» — подсказка по блокам сама, один раз (не поверх окна «Что нового»)
