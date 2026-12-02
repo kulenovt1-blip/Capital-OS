@@ -15,7 +15,7 @@ import {
 import { ask, download, field, h, toast } from '../dom';
 import { dayStrip, splitBar, type FlowPart } from '../viz';
 import { act, getState, replaceState, today, update } from '../store';
-import { errorsBox, fmt, fmtDate, fmtShort, info, moneyInput, newId, note, nWord, readChecked, readMoney, readStr, row, rows, seg, stickyBar, sub, toggle, typeLabel, whenAvailable } from '../ui';
+import { errorsBox, fmt, fmtDate, fmtDay, fmtShort, info, moneyInput, newId, note, nWord, readChecked, readMoney, readStr, row, rows, seg, stickyBar, sub, toggle, typeLabel, whenAvailable } from '../ui';
 import { closeSheet, defineSheet, go, sheetHref } from '../main';
 import { installBlock } from '../install';
 import { accountsReview, catName, incomeQuickForm } from '../blocks';
@@ -593,6 +593,14 @@ export function renderDebts(): HTMLElement {
   if (c) root.append(c);
   if (st.obligations.length) {
     root.append(sub('Заведено'), h('div', { class: 'stack' }, st.obligations.map((ob) => debtCard(ob, o, askLoan.has(ob.id)))));
+    // D246: список ближайших платежей жил отдельным адресом «Платежи на 30 дней» с одной точкой входа.
+    // Его место здесь: это платежи по тем же долгам, что перечислены выше.
+    if (o.upcoming30.length) {
+      root.append(
+        sub('Ближайшие платежи · 30 дней'),
+        rows(o.upcoming30.map((u) => row({ title: `${u.title}${u.owner === 'family' ? ' (семья)' : ''}`, sub: fmtDay(u.date), value: fmt(u.amount) }))),
+      );
+    }
   }
   if (!s && !st.obligations.length) root.append(gray('Рассрочки из операций приложение находит само. Вручную — долги, которых нет в MoneyManager, и регулярные платежи.'));
   return root;

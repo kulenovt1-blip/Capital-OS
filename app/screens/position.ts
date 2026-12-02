@@ -358,7 +358,7 @@ const termWord = (n: number): string => (n === 12 ? 'год' : n === 24 ? '2 г�
  * «Как дойти» (D217): одна страница вместо «Посчитать путь» и «Как выполнить» (они дублировали друг друга, а «Из А в Б» был отдельным листом).
  * Шаги по порядку: сначала выйти в плюс (пока минус, запас тает), потом запас, для ступени 5 — доля обязательного и сколько откладывать,
  * в конце — что тянет оценку вниз. Числа из `roadHowOf` (`routeTo`, `savingOptions`, `PositionView`) и `reserveRouteParts`; ничего не выдумано.
- * Тот же лист открывается как `a-to-b` (старые ссылки «Набрать запас»).
+ * Раньше тот же лист открывался и как «a-to-b» — псевдоним снят в D246: ссылок на него не вело ниоткуда.
  */
 /**
  * Сколько денег не хватает по открытому условию — коротко, для крупного числа наверху «Как дойти».
@@ -476,8 +476,6 @@ function howSheet(): { title: string; body: HTMLElement } {
   return { title: 'Как дойти', body: h('div', { class: 'stack' }, ...parts) };
 }
 defineSheet('road-how', () => howSheet());
-defineSheet('a-to-b', () => howSheet());
-
 /** Что измеряет каждый показатель и что значит 0 и 100 — простыми словами (аудит UX: «откуда у направления 100?»). */
 const INDICATOR_HINTS: Readonly<Record<string, string>> = {
   N1: 'На сколько месяцев хватит денег без дохода. 100 — запас большой, 0 — почти нет.',
@@ -601,13 +599,6 @@ function spiralBlock(v: PositionView): HTMLElement | null {
   return items.length ? rows(...items) : null;
 }
 
-defineSheet('profile-more', () => {
-  const v = positionNow();
-  if (v.status !== 'ok') return null;
-  const parts = [housingBlock(v), runwayBlock(v)].filter((x): x is HTMLElement => x !== null);
-  if (!parts.length) parts.push(h('p', { class: 'muted' }, 'Жилья и закрытых активов нет, расходы не больше доходов — добавить нечего.'));
-  return { title: 'Подробнее о профиле', body: h('div', { class: 'stack' }, ...parts) };
-});
 
 /** Внизу экрана: «Как посчитано» и подсказка «Как читать экран» (раньше — кнопка 36 px в карточке ступени). */
 function footNote(): HTMLElement {
@@ -678,7 +669,11 @@ export function renderPosition(): HTMLElement {
   // простой режим (D185): жильё, «если доход пропадёт» и независимость — за одной строкой «Подробнее»; тревожные признаки (спираль, просрочки) остаются на виду
   if (isSimpleMode(getState().settings)) {
     if (sp) root.append(sp);
-    root.append(rows(row({ title: 'Подробнее', sub: 'имущество и если ничего не менять', href: sheetHref('profile-more') })));
+    // D246: «Подробнее о профиле» был отдельным адресом с одной точкой входа — теперь это свёрнутый раздел здесь же
+    const more = [housingBlock(v), runwayBlock(v)].filter((x): x is HTMLElement => x !== null);
+    if (more.length) {
+      root.append(h('details', { class: 'fold', 'data-key': 'position:more' }, h('summary', null, 'Подробнее: имущество и если ничего не менять'), h('div', { class: 'stack' }, ...more)));
+    }
     root.append(footNote());
     return root;
   }

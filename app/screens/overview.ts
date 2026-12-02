@@ -115,28 +115,7 @@ function freeChain(o: Overview): HTMLElement {
   );
 }
 
-defineSheet('payments', () => {
-  const o = ov();
-  return {
-    title: 'Платежи на 30 дней',
-    body: o.upcoming30.length
-      ? rows(o.upcoming30.map((u) => row({ title: `${u.title}${u.owner === 'family' ? ' (семья)' : ''}`, sub: fmtDay(u.date), value: fmt(u.amount) })))
-      : h('p', { class: 'muted' }, 'Платежей нет.'),
-  };
-});
 
-defineSheet('excluded', () => {
-  const o = ov();
-  return {
-    title: 'Не учитываются',
-    body: h(
-      'div',
-      { class: 'stack' },
-      rows(o.capital.accounts.filter((p) => p.excluded).map((p) => row({ title: p.title, value: h('span', { class: 'muted' }, fmt(p.balance)) }))),
-      h('a', { class: 'btn', href: '#/accounts' }, 'Изменить в «Счета»'),
-    ),
-  };
-});
 
 export type OverviewBuilder = () => Overview;
 /** Совместимость: раньше вторая стадия разработки подменяла построитель обзора. */

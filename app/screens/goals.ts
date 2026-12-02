@@ -727,6 +727,8 @@ defineSheet('goal', (id) => {
       rows(
         open ? row({ title: 'Отложить на цель', sub: 'из денег, которые уже на счёте', href: sheetHref('goal-fund', g.id) }) : null,
         funded ? row({ title: 'Снять или перенести', href: sheetHref('goal-unfund', g.id) }) : null,
+        // D246: «Успеть к дате» был построен, но ссылки на него не вело ниоткуда — его место здесь, у цели
+        open ? row({ title: 'Успею к нужной дате?', sub: 'подставить свой срок и посмотреть', href: sheetHref('to-date', g.id) }) : null,
         row({ title: 'Изменить', href: sheetHref('goal-edit', g.id) }),
         row({ title: bound ? 'Счёт привязан целиком' : 'Привязать счёт целиком', href: sheetHref('goal-bind', g.id) }),
         row({ title: 'Статус', value: STATUS_LABELS[g.status], href: sheetHref('goal-status', g.id) }),
