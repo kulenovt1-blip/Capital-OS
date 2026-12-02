@@ -19,6 +19,7 @@ import { sparseExpenses } from './simple';
 import { buildSimInput } from './plan';
 import { simulate, type SimResult } from './simulate';
 import type { Overview } from './overview';
+import { groupAnswer } from './lump-groups';
 import { expensePart, hiddenFacts } from './hidden';
 import type { AppState } from './state';
 
@@ -220,9 +221,10 @@ export function sanityCheck(state: AppState, today: IsoDate): { findings: Sanity
     if (rateOf.get(x.accountId) !== undefined) continue;
     out.push({ id: 'interest_ignored', level: 'fail', ref: x.accountId, text: `На «${x.title}» банк начислил за ${moN(x.month)} ${tg(x.amount)} — это около ${pct(x.suggestedRateBp)} годовых, а в прогнозе процентов нет. Считать их дальше?` });
   }
-  const lumps = hf.lumps.filter((l) => state.settings.lumps?.[l.classId] === undefined);
-  if (lumps.length) {
-    out.push({ id: 'lumps_lost', level: 'fail', ref: lumps.map((l) => l.classId).join(','), text: `Крупные траты сверх обычного месяца в прогноз не входят: ${lumps.map((l) => `«${label(l.label)}» — за год ${tg(l.total)}, в прогнозе ${tg(l.median)} в месяц`).join('; ')}. Будут ещё такие?` });
+  // D242: вопрос на каждую трату, а не один на категорию
+  const open = hf.lumps.flatMap((l) => l.groups.filter((g) => g.ask && groupAnswer(state.settings.lumps, g) === undefined));
+  if (open.length) {
+    out.push({ id: 'lumps_lost', level: 'fail', ref: open.map((g) => g.id).join(','), text: `Крупные траты сверх обычного месяца в прогноз не входят: ${open.map((g) => `«${g.title}» (${label(g.classLabel)}) — ${tg(g.total)} за ${g.count === 1 ? 'раз' : `${g.count} раза`}`).join('; ')}. Будут ещё такие?` });
   }
   const spikes = spikeFacts(state, today, o);
   if (spikes.length) {

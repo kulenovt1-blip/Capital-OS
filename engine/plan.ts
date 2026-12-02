@@ -17,6 +17,7 @@ import { compareStrategies, type CompareResult, type StrategyParams, type Strate
 import { simulate, whatIf, compareAlternatives, type ExpenseBaseline, type LifeEvent, type SimDeposit, type SimInput, type SimResult, type WhatIfResult, type AlternativeResult } from './simulate';
 import { baselineWindow, buildOverview, type Overview } from './overview';
 import { SPIKE_SUFFIX, parseSpikeId } from './spikes';
+import { confirmedMonthly, unaskedMonthly } from './lump-groups';
 import { EXTRA_INCOME_ID, LUMPS_SUFFIX, growthAnchor, habitExpenses, hiddenFacts, raiseMonth } from './hidden';
 import type { AppState, Decision } from './state';
 
@@ -111,8 +112,14 @@ export function buildSimInput(state: AppState, today: IsoDate): SimBuild {
   // данные, которые прогноз раньше выбрасывал (D119): учитываются только по ответу человека
   const hf = hiddenFacts(state, today, o);
   for (const l of hf.lumps) {
-    if (state.settings.lumps?.[l.classId] !== true) continue;
-    expenses.push({ key: `${l.classId}${LUMPS_SUFFIX}`, title: `Крупные траты: ${l.label.replace(/^Расход:\s*/, '')} (за 12 мес. сверх обычного месяца)`, monthly: l.extraMonthly, growthBp: state.settings.inflationBp });
+    // D242: считаем подтверждённые траты по одной — у подписки своя цена, а не «всё за год ÷ 12».
+    // Медиана уже сидит в обычных расходах, поэтому сверх неё добавляем только разницу: строка = max(медиана, сумма подтверждённых).
+    const confirmed = confirmedMonthly(l.groups, state.settings.lumps);
+    // медиану вычитаем только в той части, которую не объяснила мелочь: иначе она вычтется дважды
+    const covered = Math.max(0, l.median - unaskedMonthly(l.groups));
+    const extra = (confirmed > 0 ? Math.max(0, confirmed - covered) : state.settings.lumps?.[l.classId] === true ? l.extraMonthly : 0) as Money;
+    if (extra <= 0) continue;
+    expenses.push({ key: `${l.classId}${LUMPS_SUFFIX}`, title: `Крупные траты: ${l.label.replace(/^Расход:\s*/, '')} (сверх обычного месяца)`, monthly: extra, growthBp: state.settings.inflationBp });
   }
   // D175: «своя сумма в год» для всплеска — отдельной строкой «сумма / 12», сам всплеск из прогноза выпал
   for (const [id, a] of Object.entries(state.settings.spikes ?? {})) {

@@ -7,6 +7,7 @@ import { applyRepeatAnswer, balanceOn, buildSimInput, capitalAt, classRegistry, 
 import { spikeFacts, ensureNeverClass, tenge, isSimpleMode } from '../../engine';
 import { ask, field, h } from '../dom';
 import { compareBars } from '../viz';
+import type { LumpGroup } from '../../engine/lump-groups';
 import { act, getState, today, update } from '../store';
 import { forecastNow, forecastTraceNow, ov, reserveCtx, verdicts } from '../ctx';
 import { attention, fmt, info, fmtDay, fmtShort, monthGen, monthTo, monthWord, newId, nWord, row, rows, seg, stickyBar, sub } from '../ui';
@@ -147,13 +148,22 @@ function hiddenQuestions(found: SanityFinding[]): { nodes: HTMLElement[]; shown:
   if (lumpsF) {
     shown.add(lumpsF);
     const ids = new Set(lumpsF.ref!.split(','));
-    const setL = (id: string, v: boolean) => void act((s) => ({ ...s, settings: { ...s.settings, lumps: { ...(s.settings.lumps ?? {}), [id]: v } } }), v ? 'Крупные траты будут в прогнозе' : 'Крупные траты не повторятся');
-    // по одному вопросу на категорию, а не одна карточка на три
-    for (const l of hf.lumps.filter((x) => ids.has(x.classId))) {
-      nodes.push(card('Крупные траты', `${label(l.label)}: за год ${fmt(l.total)}, а в обычный месяц ${fmt(l.median)}. Крупные траты повторятся?`,
-        pv((s, yes) => ({ ...s, settings: { ...s.settings, lumps: { ...(s.settings.lumps ?? {}), [l.classId]: yes } } })),
-        chips(btn(`Да, +${fmtShort(l.extraMonthly)} в месяц`, () => setL(l.classId, true)), btn('Нет, это было разово', () => setL(l.classId, false))),
-        more('Какие именно', h('p', { class: 'muted' }, l.top.map((t) => `${fmtDay(t.date)} — ${fmt(t.amount)}${t.comment ? ` (${t.comment})` : ''}`).join('; ')))));
+    const setL = (id: string, v: boolean) => void act((s) => ({ ...s, settings: { ...s.settings, lumps: { ...(s.settings.lumps ?? {}), [id]: v } } }), v ? 'Будет в прогнозе' : 'В прогноз не берём');
+    // D242: вопрос на каждую трату со своей суммой, а не один на всю категорию с «всё за год ÷ 12»
+    const everyWord = (g: LumpGroup) =>
+      g.cadence === 'monthly' ? 'раз в месяц' : g.cadence === 'quarterly' ? 'раз в квартал' : g.cadence === 'half' ? 'раз в полгода' : g.cadence === 'yearly' ? 'раз в год' : '';
+    for (const g of hf.lumps.flatMap((x) => x.groups).filter((x) => ids.has(x.id))) {
+      const every = everyWord(g);
+      const was = g.count === 1 ? `${fmt(g.total)} один раз, ${fmtDay(g.last)}` : `${fmt(g.amount)} × ${g.count}, последний ${fmtDay(g.last)}${every ? ` — ${every}` : ''}`;
+      nodes.push(card('Крупные траты', `${g.rest ? `${label(g.classLabel)}: остальное по мелочи` : `${g.title} · ${label(g.classLabel).toLowerCase()}`}`,
+        h('p', { class: 'muted' }, was),
+        pv((st2, yes) => ({ ...st2, settings: { ...st2.settings, lumps: { ...(st2.settings.lumps ?? {}), [g.id]: yes } } })),
+        chips(
+          // у повторяющейся траты сумма точная — её и показываем, без округления до «30 тыс»
+          btn(every ? `Да, ${fmt(g.monthly)} в месяц` : `Будет ещё, ≈ ${fmtShort(g.monthly)} в месяц`, () => setL(g.id, true)),
+          btn(every ? 'Нет, уже не плачу' : 'Нет, это было разово', () => setL(g.id, false)),
+        ),
+        g.dates.length > 1 ? more('Когда платил', h('p', { class: 'muted' }, g.dates.map((d) => fmtDay(d)).join(', '))) : null));
     }
   }
   const spikeF = found.find((x) => x.id === 'spike_unconfirmed' && x.level === 'fail');
