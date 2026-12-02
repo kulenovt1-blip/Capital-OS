@@ -15,7 +15,7 @@ import {
 import { ask, download, field, h, toast } from '../dom';
 import { dayStrip, splitBar, type FlowPart } from '../viz';
 import { act, getState, replaceState, today, update } from '../store';
-import { errorsBox, fmt, fmtDate, fmtShort, info, moneyInput, newId, nWord, readChecked, readMoney, readStr, row, rows, seg, stickyBar, sub, toggle, typeLabel, whenAvailable } from '../ui';
+import { errorsBox, fmt, fmtDate, fmtShort, info, moneyInput, newId, note, nWord, readChecked, readMoney, readStr, row, rows, seg, stickyBar, sub, toggle, typeLabel, whenAvailable } from '../ui';
 import { closeSheet, defineSheet, go, sheetHref } from '../main';
 import { installBlock } from '../install';
 import { accountsReview, catName, incomeQuickForm } from '../blocks';
@@ -703,8 +703,9 @@ defineSheet('recurring-loan', (id) => {
     h(
       'p',
       { class: 'muted' },
-      `Сейчас «${ob.title}» заведена как регулярный платёж: приложение считает ${fmt(ob.schedule[0]?.amount ?? (0 as Money))} в месяц в обязательных расходах, но в долгах её нет — как у подписки. `,
-      `Если это кредит, в долгах не хватает остатка, и капитал выглядит больше, чем он есть.`,
+      note(
+        `Сейчас «${ob.title}» заведена как регулярный платёж: приложение считает ${fmt(ob.schedule[0]?.amount ?? (0 as Money))} в месяц в обязательных расходах, но в долгах её нет — как у подписки. Если это кредит, в долгах не хватает остатка, и капитал выглядит больше, чем он есть.`,
+      ),
     ),
     field('Сколько осталось выплатить, ₸', moneyInput('remaining', fact.suggested), `по графику впереди ${nWord(fact.left, 'платёж', 'платежа', 'платежей')} на ${fmt(fact.suggested)} — если есть проценты, банк покажет другую сумму, поставь её`),
     field('Остаток назван на дату', h('input', { name: 'asOf', type: 'date', value: today() }), 'платежи после этой даты вычтутся сами'),
@@ -1094,7 +1095,7 @@ defineSheet('manual', (id) => {
             h('select', { name: 'loan', onchange: (e: Event) => { loanId = (e.target as HTMLSelectElement).value || undefined; } },
               h('option', { value: '', selected: !loanId }, 'нет или не связывать'),
               ...loanOptions.map((o) => h('option', { value: o.id, selected: o.id === loanId }, o.title)))),
-          h('p', { class: 'muted' }, 'Тогда на Профиле будет твоя доля: стоимость минус остаток кредита. И «Долговая нагрузка» оценит такой долг по доле в стоимости жилья, а не как обычный: ипотека под квартиру не наказывается за сам размер.'))
+          note('Тогда на Профиле будет твоя доля: стоимость минус остаток кредита. И «Долговая нагрузка» оценит такой долг по доле в стоимости жилья, а не как обычный: ипотека под квартиру не наказывается за сам размер.'))
       : h('p', { class: 'muted' }, 'Если на этом есть ипотека или кредит, заведи его в «Долги и рассрочки», потом открой этот актив и выбери кредит.'),
   );
   const err = h('div');

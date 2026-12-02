@@ -10,7 +10,7 @@ import { compareBars } from '../viz';
 import type { LumpGroup } from '../../engine/lump-groups';
 import { act, getState, today, update } from '../store';
 import { forecastNow, forecastTraceNow, ov, reserveCtx, verdicts } from '../ctx';
-import { attention, fmt, info, fmtDay, fmtShort, monthGen, monthTo, monthWord, newId, nWord, row, rows, seg, stickyBar, sub } from '../ui';
+import { attention, fmt, fmtDay, fmtShort, info, monthGen, monthTo, monthWord, newId, note, nWord, row, rows, seg, stickyBar, sub } from '../ui';
 import { closeSheet, defineSheet, refresh, sheetHref } from '../main';
 import { explainLink, registerExplain } from '../explain';
 import { HORIZONS, warningItems } from './forecast';
@@ -535,8 +535,8 @@ defineSheet('fc-draw', () => {
     body: h(
       'div',
       { class: 'stack' },
-      h('p', null, example),
-      h('p', { class: 'muted' }, 'Отметь цели, из которых можно брать, — в том порядке, в каком готов их тратить: первая отмеченная тратится первой. Это только для прогноза: приложение ничего не переводит и сами цели не меняет.'),
+      note(example),
+      note('Отметь цели, из которых можно брать, — в том порядке, в каком готов их тратить: первая отмеченная тратится первой. Это только для прогноза: приложение ничего не переводит и сами цели не меняет.'),
       rows(
         goals.map((g) => {
           const i = order.indexOf(g.id);
@@ -574,7 +574,7 @@ defineSheet('oneoff-q', (catId) => {
         row({ title: 'Повторяется', sub: 'траты остаются в прогнозе', value: pv.now === null ? '—' : fmtShort(pv.now) }),
         row({ title: 'Разовая', sub: diff !== null && diff > 0 ? `+${fmtShort(diff)} к капиталу` : 'убрать из прогноза', value: pv.ifNever === null ? '—' : fmtShort(pv.ifNever) }),
       ),
-      h('p', { class: 'muted' }, 'Если трата бывает раз в несколько месяцев — выбери «Повторяется»: прогноз берёт среднее за год, но не добавляет её в «обычно уходит». Каждый месяц до даты — в «Данные → Раскладка трат».'),
+      note('Если трата бывает раз в несколько месяцев — выбери «Повторяется»: прогноз берёт среднее за год, но не добавляет её в «обычно уходит». Каждый месяц до даты — в «Данные → Раскладка трат».'),
       h('div', { class: 'chips wrap' },
         h('button', { class: 'btn wide', type: 'button', onclick: () => answer('never') }, 'Разовая — больше не повторится'),
         h('button', { class: 'btn wide', type: 'button', onclick: () => answer('repeat') }, 'Повторяется'),

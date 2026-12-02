@@ -9,7 +9,7 @@ import {
 import { field, h } from './dom';
 import { act, getState, today } from './store';
 import { ov } from './ctx';
-import { chip, errorsBox, fmt, fmtDate, moneyInput, newId, nWord, readMoney, readStr, row, rows, typeLabel } from './ui';
+import { chip, errorsBox, fmt, fmtDate, moneyInput, newId, note, nWord, readMoney, readStr, row, rows, typeLabel } from './ui';
 import { closeSheet, defineSheet, sheetHref } from './main';
 
 // ───────────────────────── счета «не учитывать в балансе» ─────────────────────────
@@ -139,7 +139,7 @@ export function uncategorizedBlock(): HTMLElement | null {
     'div',
     { class: 'card stack', id: 'uncategorized' },
     h('strong', null, `${f.count} ${nWord(f.count, 'трата', 'траты', 'трат')} без категории на ${fmt(f.total)}`),
-    h('p', { class: 'muted' },
+    note(
       chosen === 'spending'
         ? 'Сейчас они считаются обычными тратами и входят в «Нужно проверить».'
         : chosen === 'correction'

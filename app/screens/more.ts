@@ -3,7 +3,7 @@ import { field, h, toast } from '../dom';
 import { getDemo, getState, today } from '../store';
 import { clearPin, pinSet, setPin } from '../pin';
 import { ov, progress, steps } from '../ctx';
-import { fmt, fmtDay, info, nWord, row, rows, stickyBar, sub, toggle } from '../ui';
+import { fmt, fmtDay, info, note, nWord, row, rows, stickyBar, sub, toggle } from '../ui';
 import { act } from '../store';
 import { isInstalled } from '../install';
 import { fontPref, themePref } from '../theme';
@@ -148,7 +148,7 @@ defineSheet('pin', () => {
       'div',
       { class: 'stack' },
       h('p', { class: 'muted' }, 'Приложение спросит код при каждом открытии. Это нужно, чтобы деньги не увидел тот, кому телефон попал в руки.'),
-      h('div', { class: 'warnline' }, 'Честно: это занавеска, а не защита. Данные в браузере лежат как лежали, и тот, кто умеет, прочитает их и без кода. Код можно сбросить прямо с экрана входа — поэтому данные не потеряются, если ты его забудешь.'),
+      h('div', { class: 'warnline' }, note('Честно: это занавеска, а не защита. Данные в браузере лежат как лежали, и тот, кто умеет, прочитает их и без кода. Код можно сбросить прямо с экрана входа — поэтому данные не потеряются, если ты его забудешь.')),
       on
         ? rows(
             row({ title: 'Код задан', sub: 'спрашивается при каждом открытии', chevron: false }),

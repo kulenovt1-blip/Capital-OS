@@ -10,7 +10,7 @@ import { MANUAL_BASKETS, basketsTotal, manualStartOf, manualVsMeasured, spendSou
 import { field, h } from '../dom';
 import { act, getState, today } from '../store';
 import { ov } from '../ctx';
-import { fmt, moneyInput, nWord, readMoney, row, rows, sub } from '../ui';
+import { fmt, moneyInput, note, nWord, readMoney, row, rows, sub } from '../ui';
 import { go, sheetHref } from '../main';
 import { incomeList, incomeQuickForm } from '../blocks';
 
@@ -173,7 +173,7 @@ export function renderManual(section?: string): HTMLElement {
     root.append(
       h('div', { class: 'card stack' },
         h('strong', null, m.ready ? 'Приложение считает по твоей оценке' : 'Заполни первый раздел — и приложение начнёт считать'),
-        h('p', { class: 'muted' },
+        note(
           m.ready
             ? 'Это работает, но остаётся оценкой: проверить её нечем, пока нет записей. Веди учёт в MoneyManager, а через месяц-другой загрузи бэкап — приложение сравнит твою оценку с тем, как вышло на самом деле.'
             : 'Истории в MoneyManager пока нет. Чтобы не ждать месяцами, скажи сам, сколько у тебя денег, сколько приходит и сколько уходит — этого достаточно, чтобы приложение заработало.'),

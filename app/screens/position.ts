@@ -11,7 +11,7 @@ import { act, getDemo, getState, today } from '../store';
 import { isSimpleMode } from '../../engine/index';
 import { WEAK_NONE_FROM, shownScore } from '../../engine/position/view';
 import { ov, positionNow, reserveCtx, trust } from '../ctx';
-import { fmt, fmtShort, hero, info, monthTo, row, rows, sub } from '../ui';
+import { fmt, fmtShort, hero, info, monthTo, note, row, rows, sub } from '../ui';
 import { reserveRouteParts, setRouteTarget, ROUTE_PLAN_PREFIX } from './plan-how';
 import { defineSheet, sheetHref } from '../main';
 import { currencyRatesBlock } from './settings';
@@ -629,7 +629,7 @@ export function renderPosition(): HTMLElement {
       root.append(
         h('div', { class: 'card stack' },
           h('strong', null, 'Ступень появится с историей'),
-          h('p', { class: 'muted' }, 'Ступень — про поведение во времени: откладываешь ли, растут ли долги, держится ли запас. По одной сегодняшней картинке этого не видно. Нужно хотя бы три месяца записей в MoneyManager.'),
+          note('Ступень — про поведение во времени: откладываешь ли, растут ли долги, держится ли запас. По одной сегодняшней картинке этого не видно. Нужно хотя бы три месяца записей в MoneyManager.'),
           h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап MoneyManager')),
         sub('Что известно сейчас'),
         rows([

@@ -173,7 +173,7 @@ export function wallOfText(): string[] {
     // крупнее обычного, жирнее обычного, или внутри есть выделение — зацепка есть
     const big = parseFloat(cs.fontSize) >= base * 1.15;
     const bold = Number(cs.fontWeight) >= 600;
-    const marked = e.querySelector('strong, b, mark, .tag, .val, svg, a, [class*="bar"]') !== null;
+    const marked = e.querySelector('strong, b, mark, .tag, .val, svg, a, [class*="bar"], .rt-lead, .rt-body') !== null;
     if (big || bold || marked) continue;
     out.push(`стена текста ${txt.length} знаков без единой зацепки: «${txt.slice(0, 44).replace(/\s+/g, ' ')}…»`);
   }

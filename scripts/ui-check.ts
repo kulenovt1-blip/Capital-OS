@@ -27,11 +27,7 @@ import { FORBIDDEN, inPage, noAnchor, wallOfText } from './ui-rules';
  * Стены текста, которые уже есть (D244). Тоже долг: список обязан только убывать,
  * новый экран сюда не вписывается — он чинится.
  */
-const WALL_DEBT = new Set<string>([
-  'adv-scenarios', 'debts', 'explain-forecast', 'fc-draw', 'goals', 'import', 'income-item', 'income-result',
-  'install', 'manual', 'manual-flat', 'manual-level2', 'manual-new', 'markup', 'markup-uncat', 'new-type',
-  'oneoff-q', 'overview', 'path', 'pin', 'position', 'recurring-loan', 'setup', 'setup-obligations',
-]);
+const WALL_DEBT = new Set<string>([]);
 
 const TEXT_ONLY = new Set([
   'fc-scenarios', 'fc-goal', 'income-kinds', 'explain-forecast', 'path-month',
@@ -108,6 +104,9 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.getByRole('button', { name: 'Посчитать' }).click();
         await page.waitForTimeout(700);
       }
+      // D245: пока идёт анимация появления, цвет ещё полупрозрачный и контраст меряется неверно —
+      // проверка то падала, то проходила на одних и тех же экранах. Ждём, пока анимации закончатся.
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
       const problems: string[] = [];
       // самопроверка: заведомо плохие элементы должны найтись (UI_CHECK_SELFTEST=1)
       if (process.env.UI_CHECK_SELFTEST)

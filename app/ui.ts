@@ -1,7 +1,7 @@
 /** Общие элементы интерфейса поверх движка. */
 import { ALL_CLASSES, BEHAVIOR_LABELS, CLASS_LABELS, formatDateRu, formatKZT, HIDDEN_AMOUNT, isAllowedClass, parseKZT, type Explanation, type Liquidity, type Money, type Notice, type OpClass, type ClassDef } from '../engine/index';
 import { getState } from './store';
-import { h, infoButton, type Child } from './dom';
+import { h, infoButton, richText, type Child } from './dom';
 import { HELP, type HelpKey } from './help-text';
 
 /** Сумма на экране — целые тенге (D77). Тиыны — только в сверке импорта и в «Как посчитано»: fmtExact. */
@@ -312,4 +312,12 @@ export function monthTo(key: string): string {
 export function monthGen(key: string): string {
   const M = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
   return `${M[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
+}
+
+/**
+ * Пояснение в теле экрана (D245): лид отдельной строкой, продолжение мельче и приглушённее,
+ * термины в «кавычках» и суммы — полужирным. То же, что в пояснениях ⓘ, но прямо на экране.
+ */
+export function note(text: string): HTMLElement {
+  return h('div', { class: 'rt' }, ...richText(text));
 }

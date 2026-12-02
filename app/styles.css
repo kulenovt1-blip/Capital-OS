@@ -1148,3 +1148,14 @@ a.goals-in-money, a.goals-in-money * { text-decoration: none; }
 /* правая колонка не уже цели для пальца: при доле первой плитки 90 % она сжималась до 40 px (D243) */
 .viz-area > .viz-area-cell:first-child { flex: 0 1 auto; min-width: 88px; }
 .viz-area-col { min-width: 104px; }
+
+/* пояснения: лид крупнее и светлее, продолжение — мельче и приглушённее (D245) */
+.rt-lead { font-size: calc(15px * var(--fz)); line-height: 1.45; margin: 0 0 8px; }
+.rt-body { font-size: calc(14px * var(--fz)); line-height: 1.5; color: var(--muted); margin: 0 0 8px; }
+.rt-body:last-child, .rt-lead:last-child { margin-bottom: 0; }
+.rt-lead b, .rt-body b { font-weight: 650; color: var(--ink); }
+.rt { display: block; }
+.warnline .rt-lead, .warnline .rt-body { color: inherit; }
+/* короткие шаги инструкции: номер слева, жирным — то, что нажимать (D245) */
+.steps-mini { margin: 0 0 10px; padding-left: 22px; display: flex; flex-direction: column; gap: 7px; }
+.steps-mini li { font-size: calc(14px * var(--fz)); line-height: 1.45; }
