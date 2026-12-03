@@ -530,6 +530,23 @@ export const PROFILES: Profile[] = [
     },
   },
   {
+    // D259: на руках мало, но не ноль — полтора процента от всех денег. Именно на этой форме подпись
+    // маленького сегмента в «Всего на счетах» вылезала за край и перекрывалась соседней.
+    id: 'savings-almost-all',
+    what: 'почти всё в копилке, на руках полтора процента — но не ноль',
+    build: () => {
+      const b = start(['kaspi', 'depo'], 51);
+      opening(b, 'acc-kaspi', 13_000);
+      opening(b, 'acc-depo', 849_000);
+      for (const m of monthsBetween('2026-03', '2026-11')) {
+        b.add({ type: 'Income', amount: 150_000_00, date: d(m, 5), account: 'acc-kaspi', category: 'cat-salary' });
+        ordinaryMonth(b, m);
+        b.move({ fromAmount: 60_000_00, date: d(m, 25), from: 'acc-kaspi', to: 'acc-depo', comment: 'В копилку' });
+      }
+      return b.data();
+    },
+  },
+  {
     id: 'savings-heavy',
     what: 'почти всё на депозите, на руках мелочь',
     build: () => {

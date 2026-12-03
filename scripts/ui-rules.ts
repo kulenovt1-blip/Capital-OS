@@ -217,3 +217,37 @@ export function restIsBiggest(): string[] {
   }
   return out;
 }
+
+/**
+ * D259: подпись, которая не влезла. У владельца в «Всего на счетах» сегмент «На жизнь» занимал полтора
+ * процента ширины, его подпись вылезала за край и перекрывалась соседним сегментом. Ни одно правило
+ * не смотрело, помещается ли текст в то, во что его положили.
+ */
+export function clipped(): string[] {
+  const out: string[] = [];
+  const scope = document.querySelector('.sheet') ?? document.querySelector('.screen') ?? document.body;
+  const clipper = (el: HTMLElement): HTMLElement | null => {
+    for (let e = el.parentElement; e; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.overflowX === 'hidden' || cs.overflowX === 'clip') return e;
+      if (cs.overflowX === 'auto' || cs.overflowX === 'scroll') return null;
+    }
+    return null;
+  };
+  for (const el of scope.querySelectorAll('span, b, strong, i, em, div, p')) {
+    const e = el as HTMLElement;
+    if (e.children.length || !e.offsetParent) continue;
+    const txt = (e.textContent ?? '').trim();
+    if (!txt) continue;
+    const cs = getComputedStyle(e);
+    if (cs.whiteSpace !== 'nowrap' && cs.whiteSpace !== 'pre') continue;
+    const box = clipper(e);
+    if (!box) continue;
+    const a = e.getBoundingClientRect();
+    const bb = box.getBoundingClientRect();
+    // содержимое, центрированное в узкой колонке, вылезает в обе стороны — scrollWidth такого не видит
+    const over = Math.round(Math.max(bb.left - a.left, a.right - bb.right));
+    if (over > 2 && cs.textOverflow !== 'ellipsis') out.push(`подпись не помещается и обрезана (${over}px за край): «${txt.slice(0, 40).replace(/\s+/g, ' ')}»`);
+  }
+  return out;
+}

@@ -212,11 +212,22 @@ export function timeline(items: readonly TimelineItem[]): HTMLElement {
 
 /** Полоса-сравнение: две-три части одной суммы (на руках / копилки / имущество). */
 export function splitBar(parts: readonly FlowPart[]): HTMLElement {
-  const total = parts.reduce((a, x) => a + Math.max(0, x.value), 0);
+  const live = parts.filter((x) => x.value > 0);
+  const total = live.reduce((a, x) => a + Math.max(0, x.value), 0);
   if (total <= 0) return h('div', { class: 'muted' }, 'Пусто');
-  return h('div', { class: 'viz-split' }, ...parts.filter((x) => x.value > 0).map((x) =>
-    h('div', { class: `seg t-${x.tone}`, style: `width:${((x.value / total) * 100).toFixed(2)}%` },
-      h('span', null, x.label), x.note ? h('b', null, x.note) : null)));
+  const seg = (x: FlowPart) => `width:${((x.value / total) * 100).toFixed(2)}%`;
+  // D259: подпись внутри сегмента держится, только пока сегмент шире самой подписи. У владельца в копилках
+  // 849 из 862 тыс ₸ — на «жизнь» остаётся полтора процента ширины, подпись вылезала, и соседний сегмент
+  // её накрывал. Когда хоть одной доли мало, подписи уходят под полосу — это читается при любых долях.
+  const tight = live.some((x) => x.value / total < 0.22);
+  if (!tight) {
+    return h('div', { class: 'viz-split' }, ...live.map((x) =>
+      h('div', { class: `seg t-${x.tone}`, style: seg(x) }, h('span', null, x.label), x.note ? h('b', null, x.note) : null)));
+  }
+  return h('div', { class: 'viz-split-wrap' },
+    h('div', { class: 'viz-split bare' }, ...live.map((x) => h('div', { class: `seg t-${x.tone}`, style: seg(x) }))),
+    h('div', { class: 'viz-split-leg' }, ...live.map((x) =>
+      h('span', { class: 'sl' }, h('i', { class: `dot t-${x.tone}` }), h('span', null, x.label), x.note ? h('b', null, x.note) : null))));
 }
 
 /** Шкала точности: три-четыре деления, закрашено столько, насколько можно верить числам. */

@@ -18,7 +18,7 @@ import { autoLabelCategories, confirmGuessedCategories, emptyState, importMmback
 import { packMmbackup, writeMoneyManagerDb } from '../tests/support/mmbackup-writer';
 import { FUZZ_TODAY, PROFILES } from '../tests/support/backup-profiles';
 import { BASE, put, STATES, TODAY as UI_TODAY } from './ui-states';
-import { FORBIDDEN, inPage, noAnchor, restIsBiggest, wallOfText, zeroAction } from './ui-rules';
+import { clipped, FORBIDDEN, inPage, noAnchor, restIsBiggest, wallOfText, zeroAction } from './ui-rules';
 
 /** Экраны, которые человек видит чаще всего и на которых числа и вопросы появляются впервые. */
 const SCREENS: [string, string][] = [
@@ -83,6 +83,7 @@ async function walk(id: string, json: string, today: string): Promise<void> {
       found.push(...(await page.evaluate(zeroAction)));
       found.push(...(await page.evaluate(restIsBiggest)));
       found.push(...(await page.evaluate(wallOfText)));
+      found.push(...(await page.evaluate(clipped)));
       const anchor = await page.evaluate(noAnchor);
       if (anchor) found.push(anchor);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
