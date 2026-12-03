@@ -47,7 +47,8 @@ export function goalsVessels(o: Overview): HTMLElement | null {
   if (!active.length) return null;
   const top = active.slice(0, 3);
   return h('a', { class: 'stack goals-in-money', href: '#/goals' },
-    h('div', { class: 'viz-head' }, h('span', { class: 'muted' }, 'в копилках лежит на'), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
+    // D253: «в копилках лежит на ›» обрывалось на полуслове — заголовок над колбами целей, а не начало фразы
+    h('div', { class: 'viz-head' }, h('span', { class: 'muted' }, 'Сколько набрано на цели'), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
     h('div', { class: 'viz-vessels' }, top.map((n) => vessel({
       label: n.goal.title,
       fill: Math.min(1000, n.pctPermille) / 1000,
@@ -150,7 +151,10 @@ function arrivedCard(): HTMLElement | null {
     'section',
     { class: 'act-card', 'data-tour': 'arrived' },
     iconBox('arrive'),
-    h('div', { class: 'ac-main' }, h('strong', null, `+${fmtShort(x.amount)}${found.length > 1 ? ` · ещё ${found.length - 1}` : ''}`), h('div', { class: 'ct-sub' }, `${x.title}, ${fmtDay(x.date)}`)),
+    // D253: карточка показывала имя и дату, но ни слова о том, что это. «Ера, 29.11» читалось как чьё-то имя.
+    h('div', { class: 'ac-main' },
+      h('strong', null, `Пришли деньги: +${fmtShort(x.amount)}`),
+      h('div', { class: 'ct-sub' }, `${x.title}, ${fmtDay(x.date)}${found.length > 1 ? ` · ещё ${nWord(found.length - 1, 'приход', 'прихода', 'приходов')} не разобрано` : ''}`)),
     h('a', { class: 'btn primary', href: '#/income' }, 'Распределить'),
   );
 }

@@ -452,7 +452,7 @@ export function renderForecastSimple(_rerender: () => void): HTMLElement {
         goals.map((g) => {
           const v = vd.get(g.id);
           const cushion = g.role === 'safety' && g.parentId === undefined;
-          const subText = v ? (v.ok ? 'успеваешь' : `к сроку ${fmtDay(v.deadline)} не успеваешь`) : cushion ? 'подушка' : g.deadline ? undefined : 'без срока';
+          const subText = v ? (v.ok ? 'успеваешь' : `к сроку ${fmtDay(v.deadline)} не успеваешь`) : cushion ? 'без срока — копится первой' : g.deadline ? undefined : 'без срока';
           const date = sim.goalDates[g.id];
           // не набирается за прогноз — сколько наберётся, а не «позже …» (D107)
           const partial = date === null && lastMonth ? (lastProgress[g.id] ?? 0) : null;
