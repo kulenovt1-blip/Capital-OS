@@ -202,6 +202,41 @@ export const PROFILES: Profile[] = [
     },
   },
   {
+    // D257: длинный хвост — траты размазаны по десятку категорий, ни одна не главная. На такой форме
+    // «Раскладка трат» сливала хвост в «остальное», и оно становилось самым большим куском диаграммы.
+    id: 'long-tail',
+    what: 'долгий учёт: 30 своих категорий за два года, ни одна не главная',
+    build: () => {
+      const b = start(['kaspi', 'cash'], 41);
+      opening(b, 'acc-kaspi', 200_000);
+      // 30 своих категорий — столько заводит человек, ведущий учёт годами; в прежних профилях их было четыре
+      const own: MmCat[] = Array.from({ length: 30 }, (_, i) => [`cat-own-${i}`, `Своя ${i + 1}`, 'Expense', 'ic_other']);
+      for (const m of monthsBetween('2024-11', '2026-11')) {
+        b.add({ type: 'Income', amount: 300_000_00, date: d(m, 5), account: 'acc-kaspi', category: 'cat-salary' });
+        own.forEach((c, i) => {
+          if (b.r() < 0.75) b.add({ type: 'Expense', amount: b.money(2000, 14000), date: d(m, 1 + (i % 27)), account: b.r() < 0.8 ? 'acc-kaspi' : 'acc-cash', category: c[0] });
+        });
+      }
+      return b.data([...CATS, ...own]);
+    },
+  },
+  {
+    // D257: в идущем месяце одна операция, настоящая история — в прошлом. На такой форме «Портрет»
+    // показывал месяц, в котором ещё ничего не было.
+    id: 'thin-current',
+    what: 'в идущем месяце одна операция, история — в прошлых',
+    build: () => {
+      const b = start(['kaspi'], 42);
+      opening(b, 'acc-kaspi', 120_000);
+      for (const m of monthsBetween('2026-06', '2026-10')) {
+        b.add({ type: 'Income', amount: 250_000_00, date: d(m, 5), account: 'acc-kaspi', category: 'cat-salary' });
+        ordinaryMonth(b, m);
+      }
+      b.add({ type: 'Income', amount: 351_00, date: '2026-11-02', account: 'acc-kaspi', category: 'cat-salary' });
+      return b.data();
+    },
+  },
+  {
     id: 'weird-titles',
     what: 'категории «???», пустое название, эмодзи и очень длинные имена',
     build: () => {

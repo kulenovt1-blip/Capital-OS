@@ -212,7 +212,8 @@ export function restIsBiggest(): string[] {
     const rest = parts.find((p) => p.rest);
     if (!rest || !rest.pct) continue;
     const top = Math.max(...parts.filter((p) => !p.rest).map((p) => p.pct), 0);
-    if (rest.pct >= top) out.push(`в диаграмме «остальное» ${rest.pct} % — крупнее любой названной части (${top} %)`);
+    // сравниваем строго: в подписях проценты округлены, и настоящие 50,4 против 49,6 выглядят как ничья
+    if (rest.pct > top) out.push(`в диаграмме «остальное» ${rest.pct} % — крупнее любой названной части (${top} %)`);
   }
   return out;
 }
