@@ -1189,3 +1189,22 @@ a.goals-in-money, a.goals-in-money * { text-decoration: none; }
 .pt-next { border-color: var(--primary); text-decoration: none; }
 .pt-next strong { font-size: calc(16px * var(--fz)); }
 .pt-go { color: var(--primary); font-weight: 700; font-size: calc(15px * var(--fz)); margin-top: 2px; }
+
+/* D256: ответ на каждую трату без категории по отдельности. */
+.uncat-op { border-top: 1px solid var(--divider); padding: 10px 0 2px; display: flex; flex-direction: column; gap: 7px; }
+.uncat-op:first-child { border-top: 0; }
+.uncat-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: calc(15px * var(--fz)); }
+.uncat-head .muted { font-size: calc(13px * var(--fz)); }
+
+/* D256: ранжированный список долей — замена карте, когда у данных длинный хвост. */
+.viz-list { display: flex; flex-direction: column; }
+.vl-row { display: flex; flex-direction: column; gap: 5px; padding: 11px 0; border-top: 1px solid var(--divider); text-decoration: none; color: inherit; }
+.vl-row:first-child { border-top: 0; }
+.vl-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.vl-n { font-size: calc(15px * var(--fz)); }
+.vl-a { font-size: calc(14px * var(--fz)); font-weight: 700; white-space: nowrap; }
+.vl-bar { display: block; height: 10px; border-radius: 5px; background: var(--sunken); overflow: hidden; }
+.vl-bar i { display: block; height: 100%; border-radius: 5px; }
+.vl-bar.c0 i { background: var(--area-0); } .vl-bar.c1 i { background: var(--area-1); }
+.vl-bar.c2 i { background: var(--area-2); } .vl-bar.c3 i { background: var(--area-3); }
+.vl-bar.c4 i { background: var(--area-4); }
