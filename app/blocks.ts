@@ -124,18 +124,43 @@ let filter: MarkupFilter | null = null;
  * из всех чисел. Для одной-двух правок это верно, для человека, который не пользуется категориями, — нет:
  * у него «обычно уходит» выходило 0. Поэтому спрашиваем один раз, а решает человек.
  */
-/** Сами траты без категории: дата, сумма, счёт — чтобы человек узнал их и решил, что это. */
-function uncategorizedList(st: AppState): HTMLElement | null {
+/**
+ * Сами траты без категории — и ответ на каждую по отдельности (D256).
+ * Одной кнопкой на всю пачку честно ответить нельзя: у владельца их 27 на 244 523 ₸, и там рядом
+ * правки по 1 ₸ и записи по 10 000 ₸. Общий ответ остаётся быстрым путём, но не единственным.
+ */
+function uncategorizedList(st: AppState, rerender: () => void): HTMLElement | null {
   const ops = (st.imported?.operations ?? []).filter((o): o is TxOperation => o.kind === 'expense' && isUncategorizedSpending(o));
   if (!ops.length) return null;
   const accName = new Map((st.imported?.accounts ?? []).map((a) => [a.id, a.title]));
+  const by = st.settings.classification.uncategorizedBy ?? {};
+  const общий = st.settings.classification.uncategorized ?? null;
+  const set = (id: string, v: 'correction' | 'spending' | null) => () => {
+    void act((x) => {
+      const next = { ...(x.settings.classification.uncategorizedBy ?? {}) };
+      if (v) next[id] = v;
+      else delete next[id];
+      return { ...x, settings: { ...x.settings, classification: { ...x.settings.classification, uncategorizedBy: next } } };
+    }, v === 'spending' ? 'Записано: это трата' : v === 'correction' ? 'Записано: это правка баланса' : 'Ответ снят');
+    rerender();
+  };
   const sorted = ops.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
+  const left = sorted.filter((o) => !by[o.id] && !общий).length;
   return h('details', { class: 'fold', 'data-key': 'uncat:list' },
-    h('summary', null, 'Какие именно'),
-    rows(sorted.map((o) => row({ title: fmtDate(o.date), sub: accName.get(o.accountId) ?? 'счёт не найден', value: fmt(o.amount) }))));
+    h('summary', null, left ? `Ответить по каждой · осталось ${left} из ${sorted.length}` : `Какие именно · ${sorted.length}`),
+    h('div', { class: 'stack' }, ...sorted.map((o) => {
+      const cur = by[o.id] ?? общий ?? null;
+      return h('div', { class: 'uncat-op' },
+        h('div', { class: 'uncat-head' },
+          h('span', null, h('strong', null, fmt(o.amount)), h('span', { class: 'muted' }, ` · ${fmtDate(o.date)}`)),
+          h('span', { class: 'muted' }, accName.get(o.accountId) ?? 'счёт не найден')),
+        h('div', { class: 'chips' },
+          chip('Трата', cur === 'spending', set(o.id, cur === 'spending' ? null : 'spending')),
+          chip('Правка баланса', cur === 'correction', set(o.id, cur === 'correction' ? null : 'correction'))));
+    })));
 }
 
-export function uncategorizedBlock(): HTMLElement | null {
+export function uncategorizedBlock(rerender: () => void = () => undefined): HTMLElement | null {
   const st = getState();
   if (!st.imported) return null;
   const f = uncategorizedFact(st.imported, st.settings.classification, today());
@@ -158,12 +183,16 @@ export function uncategorizedBlock(): HTMLElement | null {
           : 'В MoneyManager так сохраняются и правки баланса, и быстрые записи без выбора категории. Пока приложение считает их правками: в «обычно уходит», запас и прогноз они не попадают. Если это обычные траты, все эти числа сейчас занижены.'),
     // D248: мама владельца не смогла понять, что это за траты, и не нашла их в приложении.
     // Числа без списка — просто обвинение: показываем каждую, с датой, суммой и счётом.
-    uncategorizedList(st),
-    h('div', { class: 'chips' },
-      chip('Это обычные траты', chosen === 'spending', answer('spending')),
-      chip('Это правки баланса', chosen === 'correction', answer('correction')),
-    ),
-    h('p', { class: 'muted' }, `Последняя — ${fmtDate(f.last)}. Ответ можно поменять здесь же.`),
+    uncategorizedList(st, rerender),
+    // D256: общий ответ остаётся, но как быстрый путь «если все одинаковые», а не единственная возможность
+    f.unanswered > 1
+      ? h('div', { class: 'stack' },
+          h('p', { class: 'muted' }, 'Если все они одного рода — ответь разом:'),
+          h('div', { class: 'chips' },
+            chip('Все — обычные траты', chosen === 'spending', answer('spending')),
+            chip('Все — правки баланса', chosen === 'correction', answer('correction'))))
+      : null,
+    h('p', { class: 'muted' }, `Последняя — ${fmtDate(f.last)}. Любой ответ можно поменять здесь же.`),
   );
 }
 
@@ -171,7 +200,7 @@ export function markupList(rerender: () => void): HTMLElement {
   const st = getState();
   const reg = classRegistry(st.settings.classes);
   const all = categoryRows(st);
-  const uncat = uncategorizedBlock();
+  const uncat = uncategorizedBlock(rerender);
   if (!all.length) return h('div', { class: 'stack' }, uncat, uncat ? null : h('p', { class: 'muted' }, 'Категорий пока нет — загрузи бэкап.'));
   const todo = all.filter((r) => r.current === 'UNCLASSIFIED');
   const f: MarkupFilter = filter ?? (todo.length ? 'todo' : 'all');

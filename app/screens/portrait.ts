@@ -6,7 +6,7 @@
  */
 import { BASKET_LABELS, CLASS_LABELS, basketOfClass, classGroup, classRegistry, monthKey, ZERO, add, type Basket, type ClassifiedOp, type Money, type MonthKey, type OpClass } from '../../engine/index';
 import { h } from '../dom';
-import { getState } from '../store';
+import { getState, today } from '../store';
 import { ov } from '../ctx';
 import { fmt, hero, monthWord, note, nWord, row, rows, sub } from '../ui';
 import { defineSheet, sheetHref } from '../main';
@@ -80,9 +80,18 @@ export function portraitData(): PortraitData | null {
   const all = ov().classification?.ops ?? [];
   const real = all.filter((c) => classGroup(c.cls) !== 'technical');
   if (!real.length) return null;
+  // D256: брали просто последний месяц с записями — 4 декабря это давало «Декабрь 2026 · 1 операция,
+  // пришло 351 ₸, ушло 0 ₸». Портрет месяца, в котором ещё ничего не было, не портрет. Берём последний
+  // месяц, где есть что показывать; идущий месяц побеждает, как только в нём набралось достаточно записей.
+  const MIN_OPS = 5;
   const months = [...new Set(real.map((c) => monthKey(c.op.date)))].sort();
-  const month = months[months.length - 1]!;
-  const prev = months[months.length - 2];
+  const count = (m: MonthKey) => real.reduce((a, c) => a + (monthKey(c.op.date) === m ? 1 : 0), 0);
+  const idx = (() => {
+    for (let i = months.length - 1; i >= 0; i--) if (count(months[i]!) >= MIN_OPS) return i;
+    return months.length - 1;
+  })();
+  const month = months[idx]!;
+  const prev = months[idx - 1];
   const mine = real.filter((c) => monthKey(c.op.date) === month);
   const reg = classRegistry(st.settings.classes);
   const sum = (xs: readonly ClassifiedOp[]) => xs.reduce((a, c) => add(a, c.op.kind === 'income' || c.op.kind === 'expense' ? c.op.amount : ZERO), ZERO);
@@ -153,7 +162,7 @@ export function renderPortrait(): HTMLElement {
     h('div', { class: 'card stack' },
       h('div', { class: 'pt-head' },
         h('strong', null, cap(monthWord(d.month))),
-        h('span', { class: 'muted' }, `${nWord(d.ops, 'операция', 'операции', 'операций')}`)),
+        h('span', { class: 'muted' }, `${d.month === monthKey(today()) ? 'идёт · ' : ''}${nWord(d.ops, 'операция', 'операции', 'операций')}`)),
       // Три семизначных суммы в одну строку на телефон не влезают: приход и расход рядом, итог — отдельной строкой.
       h('div', { class: 'pt-flow' },
         h('div', null, h('div', { class: 'pt-l' }, 'Пришло'), h('div', { class: 'pt-n good' }, fmt(add(d.income, d.borrowed)))),
@@ -169,8 +178,13 @@ export function renderPortrait(): HTMLElement {
       h('strong', null, `${fmt(d.borrowed)} из прихода — не доход`),
       h('div', null, `Это взятые в долг деньги: они приходят на счёт, но их придётся вернуть. Заработано за месяц ${fmt(d.income)}.`)));
   }
-  root.append(sub('Откуда пришли'), shareStrip(d.incomes, add(d.income, d.borrowed)), sliceRows(d.incomes, add(d.income, d.borrowed), 'income'));
-  root.append(sub('Куда ушли'), shareStrip(d.expenses, d.expense), sliceRows(d.expenses, d.expense, 'expense'));
+  root.append(sub('Откуда пришли'));
+  if (d.incomes.length) root.append(shareStrip(d.incomes, add(d.income, d.borrowed)), sliceRows(d.incomes, add(d.income, d.borrowed), 'income'));
+  else root.append(note(`За ${monthWord(d.month)} приходов в записях нет — только траты.`));
+  root.append(sub('Куда ушли'));
+  // пустой раздел без единого слова читается как поломка — говорим прямо
+  if (d.expenses.length) root.append(shareStrip(d.expenses, d.expense), sliceRows(d.expenses, d.expense, 'expense'));
+  else root.append(note(`За ${monthWord(d.month)} трат в записях нет — только приход.`));
   if (d.prevEmpty) root.append(note(`Перед ${monthWord(d.month)} в записях перерыв — предыдущего месяца в бэкапе нет. Портрет описывает только этот месяц.`));
   root.append(note('Каждое число — сумма настоящих операций. Не похоже на правду — открой строку и увидишь, из чего она сложилась.'));
   root.append(nextStep());
@@ -182,11 +196,16 @@ export function renderPortrait(): HTMLElement {
  * Пока есть неотвеченное, ступень и прогноз честно называются приблизительными; когда всё отвечено — зовём смотреть ступень.
  */
 function nextStep(): HTMLElement {
-  const n = attentionItems().length;
-  return n
-    ? h('a', { class: 'card stack pt-next', href: '#/start' },
-        h('strong', null, `Приложение пока не знает ${nWord(n, 'вещь', 'вещи', 'вещей')}`),
-        h('div', { class: 'muted' }, 'Это факты — они верны уже сейчас. А ступень и прогноз без ответов будут приблизительными.'),
+  const items = attentionItems();
+  const first = items[0];
+  // D256: вело в мастер «Настроим за минуту», а он заново спрашивает всё подряд, включая уже заполненное.
+  // Ведём в сам вопрос и называем его: человек должен видеть, на что идёт отвечать.
+  return first
+    ? h('a', { class: 'card stack pt-next', href: first.href },
+        h('strong', null, first.title),
+        h('div', { class: 'muted' }, items.length > 1
+          ? `Это и ещё ${nWord(items.length - 1, 'вопрос', 'вопроса', 'вопросов')}. Факты выше верны уже сейчас — а ступень и прогноз без ответов будут приблизительными.`
+          : 'Факты выше верны уже сейчас — а ступень и прогноз без ответа будут приблизительными.'),
         h('div', { class: 'pt-go' }, 'Ответить ›'))
     : h('a', { class: 'card stack pt-next', href: '#/position' },
         h('strong', null, 'Данные проверены'),

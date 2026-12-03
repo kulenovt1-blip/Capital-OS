@@ -72,7 +72,7 @@ export function attentionItems(): AttentionItem[] {
   const st0 = getState();
   if (st0.imported) {
     const u = uncategorizedFact(st0.imported, st0.settings.classification, today());
-    if (u && u.answer === null) out.push({ title: `${nWord(u.count, 'трата', 'траты', 'трат')} без категории — это траты или правки баланса?`, href: '#/markup', bad: u.share > 0.2 });
+    if (u && u.answer === null && u.unanswered > 0) out.push({ title: `${nWord(u.unanswered, 'трата', 'траты', 'трат')} без категории — это траты или правки баланса?`, href: '#/markup', bad: u.share > 0.2 });
   }
   // D235: регулярный платёж с названием кредита или с графиком на годы — у него остаток 0 и в долги он не входит
   for (const l of loanLikeRecurring(getState().obligations, o.obligations, getState().settings.recurringAnswered ?? [])) {
@@ -88,8 +88,11 @@ export function attentionItems(): AttentionItem[] {
       const names = s.status.match(/«[^»]+»/g) ?? [];
       out.push({ title: names.length === 1 ? `${names[0]} — что это за счёт?` : `${nWord(names.length, 'счёт', 'счёта', 'счетов')} «не учитывать» — что это?`, href });
     } else if (s.id === 'classes') {
+      // D256: шаг «Разметить категории» не закрывается и когда категории размечены все, а висят траты
+      // без категории. Про них пункт уже есть выше, и второй — «Разметить 0 категорий» — был и повтором,
+      // и бессмыслицей: разметить ноль нельзя.
       const n = o.classification?.unclassified.length ?? 0;
-      out.push({ title: `Разметить ${nWord(n, 'категорию', 'категории', 'категорий')}`, href });
+      if (n > 0) out.push({ title: `Разметить ${nWord(n, 'категорию', 'категории', 'категорий')}`, href });
     } else if (s.id === 'income') out.push({ title: 'Добавить доход: когда и сколько приходит', href });
     else if (s.id === 'savings') {
       const est = o.capital.accounts.find((p) => p.source === 'savings_flow');
