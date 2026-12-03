@@ -82,6 +82,7 @@ export function renderMore(): HTMLElement {
         row({ title: 'Долги и рассрочки', value: st.obligations.length ? String(st.obligations.length) : 'нет', href: '#/debts' }),
         // D246: раньше здесь была одна строка «Разметка трат» в экран-меню «Данные», а там — ещё четыре строки.
         // Импорт и бэкап уже плитками выше, поэтому два оставшихся пункта встали сюда прямо.
+        row({ title: 'Портрет', sub: 'что было с деньгами в последнем месяце — фактами', href: '#/portrait' }),
         isSimpleMode(st.settings) ? null : row({ title: 'Раскладка трат', sub: 'на что уходят деньги по категориям', href: '#/baskets' }),
         isSimpleMode(st.settings) ? null : row({ title: 'Разметка подробно', sub: 'типы операций и правила', href: '#/markup' }),
       ),

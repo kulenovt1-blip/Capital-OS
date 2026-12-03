@@ -13,6 +13,7 @@ import { renderArrived } from './screens/arrived';
 import { renderForecastSimple } from './screens/forecast-simple';
 import { renderStart } from './screens/start';
 import { renderBaskets } from './screens/baskets';
+import { renderPortrait } from './screens/portrait';
 import { renderForecast } from './screens/forecast';
 import { renderMore, renderPrefs } from './screens/more';
 import { renderHelp } from './screens/help';
@@ -38,6 +39,7 @@ addRoute({ path: 'forecast', title: 'Прогноз', nav: 'forecast', simplePar
 addRoute({ path: 'forecast-more', title: 'Хуже или лучше', nav: 'forecast', parent: 'forecast', render: (r) => renderForecast(r) });
 addRoute({ path: 'start', title: 'Настроим за минуту', nav: 'overview', lock: true, render: (r, sec) => renderStart(r, sec) });
 addRoute({ path: 'baskets', title: 'Раскладка трат', nav: 'more', parent: 'more', render: (r) => renderBaskets(r) });
+addRoute({ path: 'portrait', title: 'Портрет', nav: 'more', parent: 'more', render: () => renderPortrait() });
 addRoute({ path: 'position', title: 'Финансовый профиль', simpleTitle: 'План', nav: 'position', render: () => renderPosition() });
 addRoute({ path: 'path', title: 'Пройденный путь', nav: 'position', parent: 'position', simpleParent: 'position', render: (r) => renderPath(r) });
 addRoute({ path: 'more', title: 'Ещё', nav: 'more', render: () => renderMore() });

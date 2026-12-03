@@ -154,6 +154,7 @@ export const SCREENS: [string, string][] = [
   ['account-sheet', '#/accounts~account/acc-kaspi'], ['savings', '#/accounts/savings'], ['rare-manual', '#/rare/manual'], ['income-kinds', '#/incomes~income-kinds'],
   ['position', '#/position'], ['manual-new', '#/accounts~manual/new'], ['income-item', '#/incomes~income-item/sal'],
   ['debt-new', '#/debts~debt-new'], ['debt-edit', '#/debts~debt/ob-tag:телефон'], ['income-more', '#/income-more'], ['forecast-more', '#/forecast-more'], ['start', '#/start'], ['start-savings', '#/start/savings'], ['start-goals', '#/start/goals'],
+  ['portrait', '#/portrait'], ['pt-group-exp', '#/portrait~pt-group/expense|debts'], ['pt-group-inc', '#/portrait~pt-group/income|I_work'],
   ['baskets', '#/baskets'], ['basket-sheet', '#/baskets~basket/cat-food'], ['cushion', '#/goals~cushion'], ['distribute', '#/goals~distribute'], ['folder-sheet', '#/goals~goal/goal-trip'],
   ['explain-forecast', '#/forecast~explain/forecast'],
   ['path', '#/path'], ['path-month', '#/path~path-month/2026-09-30'], ['pin', '#/prefs~pin'],
