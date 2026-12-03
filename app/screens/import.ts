@@ -155,7 +155,9 @@ export function renderImport(_rerender: () => void): HTMLElement {
       const freshText = fresh.length ? `новые счета: ${fresh.map((p) => `«${p.title}» — ${o.spend.kinds[p.accountId] === 'savings' ? 'копилка' : 'для трат'}`).join(', ')} (проверь в «Счетах»)` : '';
       const extra = [labeled ? `новых категорий разложено: ${labeled}` : '', moved ? `переводы на копилку найдены: ${fmt(moved as never)}` : '', freshText].filter(Boolean).join(' · ');
       toast(`${ok ? 'Импорт принят' : 'Импорт принят с расхождением — цифры помечены красным'}${extra ? ` · ${extra}` : ''}`);
-      go('#/overview'); // сначала число, потом вопросы (С1 аудита UX): мастер — карточкой на «Обзоре»
+      // D251: сначала факты про человека, потом выводы и вопросы. Раньше вело на «Обзор» — человек первым делом
+      // получал «не хватает N ₸», посчитанное по модели, которую он ещё не видел.
+      go('#/portrait');
       // новые данные — новое положение: журнал пути проверяется ещё раз, окно появится, когда экран успокоится (D223)
       recheckPath();
     };
@@ -176,8 +178,9 @@ export function renderImport(_rerender: () => void): HTMLElement {
   if (!st.imported) {
     append(root, [
       h('div', { class: 'card stack' },
-        h('strong', null, 'Узнай свою ступень'),
-        h('p', { style: 'margin:0' }, `Загрузи бэкап MoneyManager — за минуту увидишь, на какой ты из пяти ступеней (от «${LEVEL_NAMES[1]}» до «${LEVEL_NAMES[5]}»), и план, как подняться на следующую.`),
+        h('strong', null, 'Посмотри, что было с деньгами'),
+        h('p', { style: 'margin:0' }, 'Загрузи бэкап MoneyManager — и сразу увидишь свой последний месяц: ', h('strong', null, 'сколько пришло, сколько ушло и куда'), '. Без единого вопроса.'),
+        h('p', { class: 'muted', style: 'margin:0' }, 'Ступень и план — следующим шагом, когда проверишь данные.'),
         h('p', { class: 'muted', style: 'margin:0' }, 'Файл .mmbackup читается на этом устройстве и никуда не отправляется.')),
       pick(true, 'Выбрать файл .mmbackup'),
       h('a', { class: 'btn wide', href: '#/examples' }, 'Посмотреть на примере'),

@@ -1186,3 +1186,6 @@ a.goals-in-money, a.goals-in-money * { text-decoration: none; }
 .pt-strip i.a-2, .pt-dot.a-2 { background: var(--area-2); color: var(--area-2-ink); }
 .pt-strip i.a-3, .pt-dot.a-3 { background: var(--area-3); color: var(--area-3-ink); }
 .pt-strip i.a-4, .pt-dot.a-4 { background: var(--area-4); color: var(--area-4-ink); }
+.pt-next { border-color: var(--primary); text-decoration: none; }
+.pt-next strong { font-size: calc(16px * var(--fz)); }
+.pt-go { color: var(--primary); font-weight: 700; font-size: calc(15px * var(--fz)); margin-top: 2px; }

@@ -10,6 +10,7 @@ import { getState } from '../store';
 import { ov } from '../ctx';
 import { fmt, hero, monthWord, note, nWord, row, rows, sub } from '../ui';
 import { defineSheet, sheetHref } from '../main';
+import { attentionItems } from '../attention';
 
 interface Cat {
   id: string;
@@ -172,7 +173,25 @@ export function renderPortrait(): HTMLElement {
   root.append(sub('Куда ушли'), shareStrip(d.expenses, d.expense), sliceRows(d.expenses, d.expense, 'expense'));
   if (d.prevEmpty) root.append(note(`Перед ${monthWord(d.month)} в записях перерыв — предыдущего месяца в бэкапе нет. Портрет описывает только этот месяц.`));
   root.append(note('Каждое число — сумма настоящих операций. Не похоже на правду — открой строку и увидишь, из чего она сложилась.'));
+  root.append(nextStep());
   return root;
+}
+
+/**
+ * D251: портрет — первый экран после импорта, и с него должна быть дорога дальше.
+ * Пока есть неотвеченное, ступень и прогноз честно называются приблизительными; когда всё отвечено — зовём смотреть ступень.
+ */
+function nextStep(): HTMLElement {
+  const n = attentionItems().length;
+  return n
+    ? h('a', { class: 'card stack pt-next', href: '#/start' },
+        h('strong', null, `Приложение пока не знает ${nWord(n, 'вещь', 'вещи', 'вещей')}`),
+        h('div', { class: 'muted' }, 'Это факты — они верны уже сейчас. А ступень и прогноз без ответов будут приблизительными.'),
+        h('div', { class: 'pt-go' }, 'Ответить ›'))
+    : h('a', { class: 'card stack pt-next', href: '#/position' },
+        h('strong', null, 'Данные проверены'),
+        h('div', { class: 'muted' }, 'Теперь приложение может сказать, на какой ты ступени и как подняться на следующую.'),
+        h('div', { class: 'pt-go' }, 'Посмотреть ступень ›'));
 }
 
 defineSheet('pt-group', (id) => {
