@@ -16,7 +16,7 @@ import { accuracyNow, accuracyPanel, meter } from './accuracy-ui';
 import { initTheme } from './theme';
 import { isSimpleMode } from '../engine/index';
 
-export type NavId = 'overview' | 'goals' | 'position' | 'forecast' | 'more';
+export type NavId = 'overview' | 'portrait' | 'goals' | 'position' | 'forecast' | 'more';
 
 export interface Route {
   path: string;
@@ -138,13 +138,17 @@ function current(p: Parsed): Route {
 const ICONS: Record<NavId, string> = {
   overview: 'M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1z',
   goals: 'M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 11a1 1 0 1 0 1 1M14 10l6-6M17 4h3v3',
+  // «Портрет»: столбики месяца — пришло, ушло, остаток
+  portrait: 'M4 20V9M10 20V4M16 20v-7M4 20h16',
   position: 'M12 4 20 18H4zM12 10l4 6H8z',
   forecast: 'M4 19h16M5 15l4-5 4 3 6-8',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
 };
+// D251: «Портрет» занял место «Целей» в панели — он нужен каждое открытие, цели открывают раз в месяц
+// и они есть карточкой на обзоре. Сами «Цели» переехали в «Ещё».
 const NAV: [NavId, string][] = [
   ['overview', 'Обзор'],
-  ['goals', 'Цели'],
+  ['portrait', 'Портрет'],
   ['position', 'Профиль'],
   ['forecast', 'Прогноз'],
   ['more', 'Ещё'],
@@ -169,7 +173,7 @@ function icon(id: NavId): SVGSVGElement {
 /** Простой режим (D7): четыре вкладки. «Прогноз» уходит в «Ещё», «Профиль» называется «План» (D217; раньше «Дорога»). */
 const NAV_SIMPLE: [NavId, string][] = [
   ['overview', 'Сегодня'],
-  ['goals', 'Цели'],
+  ['portrait', 'Портрет'],
   ['position', 'План'],
   ['more', 'Ещё'],
 ];
@@ -290,7 +294,10 @@ function header(r: Route): HTMLElement {
       : h('a', { class: 'back', href: `#/${parent.path}` }, '‹ ', titleOf(parent))
     : null;
   const quiet = r.path === 'start' || r.path === 'setup';
-  const chip = quiet ? null : (simpleNow() ? r.chip?.() : null) ?? trustChip();
+  // D251: на «Портрете» плашка доверия неуместна — там не оценки, а суммы настоящих операций;
+  // «Точность: низкая» над точными числами читается как недоверие к самим фактам.
+  const noTrust = quiet || r.path === 'portrait';
+  const chip = noTrust ? null : (simpleNow() ? r.chip?.() : null) ?? trustChip();
   return h(
     'header',
     { class: `top${parent ? ' sub-top' : ''}` },

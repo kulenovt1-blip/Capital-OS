@@ -2,7 +2,7 @@
  * «Импорт» (D84): одна главная кнопка; сверка одной строкой, если всё сошлось, и раскрытыми расхождениями, если нет;
  * «Принять импорт» — в нижней полосе; после принятия открывается мастер. Разметки здесь нет — только ссылка.
  */
-import { LEVEL_NAMES, autoLabelCategories, formatDateRu, importMmbackup, mergeAccountSettings, parseState, reconcileAccounts, settleSetAsides, type AppState, type ImportedData, type ReconcileReport } from '../../engine/index';
+import { LEVEL_NAMES, autoLabelCategories, formatDateRu, importMmbackup, mergeAccountSettings, parseState, reconcileAccounts, settleSetAsides, type AppState, type ImportedData, type Money, type ReconcileReport } from '../../engine/index';
 import { append, h, readFileBytes, toast } from '../dom';
 import { getDemo, getState, replaceState, today, update } from '../store';
 import { recheckPath } from '../path';
@@ -36,6 +36,39 @@ function reconcileBlock(rep: ReconcileReport): HTMLElement {
 
 function period(d: ImportedData): string {
   return `${d.meta.firstDate ? formatDateRu(d.meta.firstDate) : '—'} — ${d.meta.lastDate ? formatDateRu(d.meta.lastDate) : '—'}`;
+}
+
+const MONTHS_FROM = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+const MONTHS_TO = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+const monthName = (m: string, to = false): string => {
+  const [y, mo] = m.split('-').map(Number) as [number, number];
+  return `${(to ? MONTHS_TO : MONTHS_FROM)[mo - 1]} ${y}`;
+};
+
+/**
+ * D252: в бэкапе бывают дыры — у мамы владельца записи идут март–июль 2025, потом 16 месяцев пустоты, потом ноябрь 2026.
+ * Строка «25.03.2025 — 01.12.2026» это скрывает и обещает историю, которой нет. Ищем перерывы больше месяца.
+ */
+function gaps(d: ImportedData): string[] {
+  const ms = [...new Set(d.operations.map((o) => o.date.slice(0, 7)))].sort();
+  const out: string[] = [];
+  for (let i = 1; i < ms.length; i++) {
+    const [ay, am] = ms[i - 1]!.split('-').map(Number) as [number, number];
+    const [by, bm] = ms[i]!.split('-').map(Number) as [number, number];
+    const dist = (by - ay) * 12 + (bm - am);
+    if (dist > 1) out.push(`с ${monthName(ms[i - 1]!)} по ${monthName(ms[i]!, true)} — ${nWord(dist - 1, 'месяц', 'месяца', 'месяцев')} без записей`);
+  }
+  return out;
+}
+
+/** Последняя запись в файле: человек её помнит, и по ней сразу видно, свежий ли бэкап. */
+function lastOp(d: ImportedData): string | null {
+  const ops = d.operations.filter((o) => o.kind === 'expense' || o.kind === 'income');
+  if (!ops.length) return null;
+  const last = ops.reduce((a, b) => (a.date >= b.date ? a : b));
+  const cat = d.categories.find((c) => c.id === (last as { categoryId?: string }).categoryId);
+  const name = (cat?.title || cat?.label || '').trim();
+  return `${formatDateRu(last.date)} · ${name || 'без категории'} · ${fmtExact((last as { amount: Money }).amount)}`;
 }
 
 /** Забрать файл, который service worker положил после «Поделиться → Capital OS»; забирается один раз. */
@@ -155,19 +188,35 @@ export function renderImport(_rerender: () => void): HTMLElement {
       const freshText = fresh.length ? `новые счета: ${fresh.map((p) => `«${p.title}» — ${o.spend.kinds[p.accountId] === 'savings' ? 'копилка' : 'для трат'}`).join(', ')} (проверь в «Счетах»)` : '';
       const extra = [labeled ? `новых категорий разложено: ${labeled}` : '', moved ? `переводы на копилку найдены: ${fmt(moved as never)}` : '', freshText].filter(Boolean).join(' · ');
       toast(`${ok ? 'Импорт принят' : 'Импорт принят с расхождением — цифры помечены красным'}${extra ? ` · ${extra}` : ''}`);
-      go('#/overview'); // сначала число, потом вопросы (С1 аудита UX): мастер — карточкой на «Обзоре»
+      // D251: сначала факты про человека, потом выводы и вопросы. Раньше вело на «Обзор» — человек первым делом
+      // получал «не хватает N ₸», посчитанное по модели, которую он ещё не видел.
+      go('#/portrait');
       // новые данные — новое положение: журнал пути проверяется ещё раз, окно появится, когда экран успокоится (D223)
       recheckPath();
     };
+    // D252: экран принятия отвечает на вопрос «это мои данные?», а не «сошлось ли до тиына».
+    // Узнаваемое — свои счета с остатками (их можно сверить с банком прямо сейчас) и последняя запись.
+    const hole = gaps(p.data);
+    const last = lastOp(p.data);
     append(root, [
-      sub(`Файл «${p.fileName}»`),
-      h('p', { class: 'one-line' }, `${period(p.data)} · ${nWord(p.data.operations.length, 'операция', 'операции', 'операций')}`),
-      reconcileBlock(p.report),
+      sub('Это твои данные?'),
+      // сверху — счета с деньгами: по ним человек и узнаёт свои данные, нули внизу ни о чём не говорят
+      rows(
+        p.data.accounts
+          .filter((a) => !a.removed)
+          .map((a) => ({ a, v: p.report.accounts.find((x) => x.title === a.title)?.computed ?? (0 as never) }))
+          .sort((x, y) => Number(y.v) - Number(x.v))
+          .map(({ a, v }) => row({ title: a.title, value: fmtExact(v) })),
+      ),
+      h('p', { class: 'muted one-line' }, 'Сверь любой остаток со своим банком — так поймёшь, что файл свежий.'),
+      last ? h('p', { class: 'one-line' }, h('span', { class: 'muted' }, 'Последняя запись: '), last) : null,
+      hole.length ? h('div', { class: 'rd-warn' }, h('strong', null, hole.length > 1 ? 'В записях перерывы' : 'В записях перерыв'), ...hole.map((t) => h('div', null, t)), h('div', { class: 'muted' }, 'Приложение покажет последний месяц с записями — за пустые месяцы считать нечего.')) : null,
+      ok ? null : reconcileBlock(p.report),
       p.data.warnings.length ? h('details', { class: 'fold' }, h('summary', null, `Предупреждения импорта (${p.data.warnings.length})`), h('ul', { class: 'explain-list' }, p.data.warnings.map((w) => h('li', { class: 'warn' }, w.text)))) : null,
       pick(false, 'Выбрать другой файл'),
       stickyBar(
         h('button', { class: 'btn link', type: 'button', onclick: () => ((pending = null), rerender()) }, 'Отмена'),
-        h('button', { class: `btn ${ok ? 'primary' : 'danger'}`, type: 'button', onclick: accept }, ok ? `Принять импорт · ${p.data.operations.length}` : 'Принять, несмотря на расхождение'),
+        h('button', { class: `btn ${ok ? 'primary' : 'danger'}`, type: 'button', onclick: accept }, ok ? 'Показать мой месяц ›' : 'Принять, несмотря на расхождение'),
       ),
     ]);
     return root;
@@ -176,8 +225,9 @@ export function renderImport(_rerender: () => void): HTMLElement {
   if (!st.imported) {
     append(root, [
       h('div', { class: 'card stack' },
-        h('strong', null, 'Узнай свою ступень'),
-        h('p', { style: 'margin:0' }, `Загрузи бэкап MoneyManager — за минуту увидишь, на какой ты из пяти ступеней (от «${LEVEL_NAMES[1]}» до «${LEVEL_NAMES[5]}»), и план, как подняться на следующую.`),
+        h('strong', null, 'Посмотри, что было с деньгами'),
+        h('p', { style: 'margin:0' }, 'Загрузи бэкап MoneyManager — и сразу увидишь свой последний месяц: ', h('strong', null, 'сколько пришло, сколько ушло и куда'), '. Без единого вопроса.'),
+        h('p', { class: 'muted', style: 'margin:0' }, 'Ступень и план — следующим шагом, когда проверишь данные.'),
         h('p', { class: 'muted', style: 'margin:0' }, 'Файл .mmbackup читается на этом устройстве и никуда не отправляется.')),
       pick(true, 'Выбрать файл .mmbackup'),
       h('a', { class: 'btn wide', href: '#/examples' }, 'Посмотреть на примере'),

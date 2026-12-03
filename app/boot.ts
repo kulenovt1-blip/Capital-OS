@@ -13,6 +13,7 @@ import { renderArrived } from './screens/arrived';
 import { renderForecastSimple } from './screens/forecast-simple';
 import { renderStart } from './screens/start';
 import { renderBaskets } from './screens/baskets';
+import { renderPortrait } from './screens/portrait';
 import { renderForecast } from './screens/forecast';
 import { renderMore, renderPrefs } from './screens/more';
 import { renderHelp } from './screens/help';
@@ -31,13 +32,14 @@ import { renderAccounts, renderAdvanced, renderBackup, renderDebts, renderIncome
 
 // простой режим с данными — «Сегодня» (D7); без данных — прежний пустой экран «Обзора» с загрузкой бэкапа
 addRoute({ path: 'overview', title: 'Обзор', simpleTitle: 'Сегодня', nav: 'overview', chip: stepChip, render: () => (isSimpleMode(getState().settings) && ov().hasData ? renderToday() : renderOverview()) });
-addRoute({ path: 'goals', title: 'Цели', nav: 'goals', render: () => renderGoals() });
+addRoute({ path: 'goals', title: 'Цели', nav: 'goals', parent: 'more', render: () => renderGoals() });
 addRoute({ path: 'income', title: 'Пришли деньги', nav: 'more', parent: 'more', render: (r) => renderArrived(r) });
 addRoute({ path: 'income-more', title: 'Другие способы', nav: 'more', parent: 'income', render: (r) => renderIncome(r) });
 addRoute({ path: 'forecast', title: 'Прогноз', nav: 'forecast', simpleParent: 'more', render: (r) => renderForecastSimple(r) });
 addRoute({ path: 'forecast-more', title: 'Хуже или лучше', nav: 'forecast', parent: 'forecast', render: (r) => renderForecast(r) });
 addRoute({ path: 'start', title: 'Настроим за минуту', nav: 'overview', lock: true, render: (r, sec) => renderStart(r, sec) });
 addRoute({ path: 'baskets', title: 'Раскладка трат', nav: 'more', parent: 'more', render: (r) => renderBaskets(r) });
+addRoute({ path: 'portrait', title: 'Портрет', nav: 'portrait', render: () => renderPortrait() });
 addRoute({ path: 'position', title: 'Финансовый профиль', simpleTitle: 'План', nav: 'position', render: () => renderPosition() });
 addRoute({ path: 'path', title: 'Пройденный путь', nav: 'position', parent: 'position', simpleParent: 'position', render: (r) => renderPath(r) });
 addRoute({ path: 'more', title: 'Ещё', nav: 'more', render: () => renderMore() });

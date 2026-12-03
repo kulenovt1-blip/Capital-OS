@@ -4,7 +4,7 @@
  * пояснение — одна серая строка там, где оно реально помогает, остальное — в ⓘ.
  */
 import {
-  DEFAULT_CLASSIFICATION, INCOME_KIND_HINTS, INCOME_PATTERN_LABELS, PROPERTY_TITLE_RE, accountsNeedingReview, classRegistry, createIncomeKind, deleteIncomeKind,
+  DEFAULT_CLASSIFICATION, INCOME_KIND_HINTS, addDays, INCOME_PATTERN_LABELS, PROPERTY_TITLE_RE, accountsNeedingReview, classRegistry, createIncomeKind, deleteIncomeKind,
   convertRecurringToLoan, emptyState, incomeKindDefaults, incomeKindPreview, incomeKindRegistry, kindBehavior, loanLikeRecurring, makeInstallment, makeRecurring, reviseObligation, OBLIGATION_TITLE_MAX, parseState, remainingFromLastDate, remainingFromTerm,
   serializeState, suggestionToObligation, tenge, updateIncomeKind, validateAdjustment, validateClassification, validateIncomeItem, validateObligation,
   type AccountSettings, type AppState, type CategoryRule, type IncomeKind, type IncomeKindDef, type IncomePattern, type InstallmentSuggestion, type Liquidity, type ManualAccount,
@@ -550,6 +550,9 @@ const OB_KIND: Record<Obligation['kind'], string> = { installment: 'рассро
  * Строкой «рассрочка · следующий 05.11 · 30 285 ₸» не было видно ни конца, ни пройденного пути —
  * владелец не смог разобраться со своей ипотекой именно поэтому.
  */
+/** Первый платёж дальше этого срока при нулевой оплате — повод спросить: обычно это опечатка в годе (D249). */
+const FAR_OFF_DAYS = 45;
+
 function debtCard(ob: Obligation, o: Overview, ask: boolean): HTMLElement {
   const status = o.obligations.find((x) => x.obligation.id === ob.id);
   const next = status?.effectiveUpcoming[0];
@@ -565,16 +568,21 @@ function debtCard(ob: Obligation, o: Overview, ask: boolean): HTMLElement {
       h('div', { class: 'muted' }, 'Это кредит? Остаток не учтён в долгах ›'));
   }
   const body: (HTMLElement | null)[] = [head];
+  const start = ob.schedule[0]?.date;
+  // D249: 0 платежей и график, который начинается через год, — это почти всегда опечатка в дате.
+  // Пока она не исправлена, платежи не входят ни в «не хватает», ни в прогноз, и нигде об этом не сказано.
+  const farOff = done === 0 && !!start && start > addDays(today(), FAR_OFF_DAYS) && remaining > 0;
   if (total > 1) {
     body.push(dayStrip({
       done, total,
-      left: done ? `прошло ${done}` : 'начало',
+      left: done ? `прошло ${done}` : start ? `с ${fmtDate(start)}` : 'начало',
       mid: left ? `осталось ${left}` : 'всё выплачено',
       right: last(status?.effectiveUpcoming)?.date ? fmtDate(last(status!.effectiveUpcoming)!.date) : 'конец',
     }));
   }
   body.push(h('div', { class: 'muted' }, next ? `Следующий платёж ${fmtDate(next.date)} · ${fmt(next.amount)}` : 'Платежей больше нет'));
-  return h('a', { class: 'card stack', href: sheetHref('debt', ob.id) }, ...body);
+  if (farOff) body.push(h('div', { class: 'rd-warn' }, h('strong', null, `Первый платёж только ${fmtDate(start!)}`), h('div', null, 'Платишь уже сейчас? Поправь дату — пока эти платежи не входят в прогноз.')));
+  return h('a', { class: `card stack${farOff ? ' warn' : ''}`, href: sheetHref('debt', ob.id) }, ...body);
 }
 
 const last = <T,>(a: readonly T[] | undefined): T | undefined => (a && a.length ? a[a.length - 1] : undefined);
@@ -748,14 +756,37 @@ defineSheet('debt-new', () => {
   };
   kind.addEventListener('change', sync);
   const err = h('div');
+  // D249: форма молча принимала дату последнего платежа вместо следующего — и собирала график на годы вперёд.
+  // Теперь под полями видно, что из введённого получилось: сколько платежей и с какого по какое число.
+  const firstIn = h('input', { name: 'first', type: 'date', value: today() }) as HTMLInputElement;
+  const preview = h('div', { class: 'rd-warn', hidden: true });
+  const drawPreview = () => {
+    const pay = readMoney(form, 'payment');
+    const rem = readMoney(form, 'remaining');
+    const k = readStr(form, 'kind') as Obligation['kind'];
+    if (k === 'recurring' || !pay || pay <= 0 || !rem || rem <= 0 || !firstIn.value) return void (preview.hidden = true);
+    let sch: Obligation['schedule'];
+    try {
+      sch = makeInstallment({ id: 'preview', title: 'x', owner: 'self', kind: k, remaining: rem, remainingAsOf: readStr(form, 'asOf') || today(), payment: pay, firstDate: firstIn.value }).schedule;
+    } catch {
+      return void (preview.hidden = true);
+    }
+    const far = firstIn.value > addDays(today(), FAR_OFF_DAYS);
+    preview.hidden = false;
+    preview.classList.toggle('t-bad', far);
+    const lines: HTMLElement[] = [h('strong', null, `${nWord(sch.length, 'платёж', 'платежа', 'платежей')} · с ${fmtDate(sch[0]!.date)} по ${fmtDate(sch[sch.length - 1]!.date)}`)];
+    if (far) lines.push(h('div', null, 'Это дата последнего платежа? Нужна дата следующего — иначе платежи не войдут в прогноз.'));
+    preview.replaceChildren(...lines);
+  };
   const form = h(
     'form',
     { class: 'stack', id: 'debt-new-form' },
     field('Что это', kind),
     field('Название', h('input', { name: 'title', required: true, placeholder: 'Рассрочка за телефон', autocomplete: 'off' })),
     remField,
-    h('div', { class: 'grid-form' }, field('Платёж в месяц, ₸', moneyInput('payment')), field('Ближайший платёж', h('input', { name: 'first', type: 'date', value: today() }))),
+    h('div', { class: 'grid-form' }, field('Платёж в месяц, ₸', moneyInput('payment')), field('Дата следующего платежа', firstIn, 'не последнего: обычно это ближайшие дни или следующий месяц')),
     monthsField,
+    preview,
     h(
       'details',
       { class: 'fold', 'data-key': 'debt-new:more' },
@@ -773,6 +804,9 @@ defineSheet('debt-new', () => {
     err,
   );
   sync();
+  form.addEventListener('input', drawPreview);
+  form.addEventListener('change', drawPreview);
+  queueMicrotask(drawPreview);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const k = readStr(form, 'kind') as Obligation['kind'];
@@ -804,11 +838,49 @@ defineSheet('debt-new', () => {
   return { title: 'Добавить вручную', body: form, bar: stickyBar(null, h('button', { class: 'btn primary', type: 'submit', form: 'debt-new-form' }, 'Добавить')) };
 });
 
-/** Находки автозаполнения: карточка на каждую рассрочку из операций (D67). */
+/**
+ * Находки автозаполнения: карточка на каждую рассрочку из операций (D67).
+ *
+ * D254: у мамы владельца в категории «Кредиты» лежат платежи по четырём разным долгам, и находки разошлись
+ * по суммам — семь карточек с одинаковым заголовком, одинаковым днём и припиской «платёж пока один».
+ * Семь развёрнутых форм по пять полей на экране, где нечего заводить: по одному платежу рассрочку не построить.
+ * Такие находки собираются в одну свёрнутую строку на категорию, карточку с формой получают только те,
+ * где платёж повторился хотя бы дважды, — то есть где действительно виден график.
+ */
 export function suggestionsBlock(st: AppState, o: Overview): HTMLElement | null {
   const list = o.installments.suggestions;
   if (!list.length) return null;
-  return h('div', { class: 'stack suggest-list' }, sub(`Найдено в операциях: ${list.length}`, info('installmentDetect')), ...list.map((s) => suggestionCard(st, s)));
+  const strong = list.filter((s) => s.count > 1);
+  const weak = list.filter((s) => s.count === 1);
+  const byCat = new Map<string, InstallmentSuggestion[]>();
+  for (const s of weak) {
+    const cat = s.key.startsWith('cat:') ? s.key.slice(4, s.key.lastIndexOf(':')) : s.title;
+    byCat.set(cat, [...(byCat.get(cat) ?? []), s]);
+  }
+  const n = strong.length + byCat.size;
+  return h('div', { class: 'stack suggest-list' },
+    sub(`Найдено в операциях: ${n}`, info('installmentDetect')),
+    ...strong.map((x) => suggestionCard(st, x)),
+    ...[...byCat].map(([cat, xs]) => (xs.length === 1 ? suggestionCard(st, xs[0]!) : singlePayments(st, cat, xs))));
+}
+
+/** Ключ находки — `cat:<id категории>:<сумма>`; название берём у самой категории, а не из заголовка находки (там уже подставлена сумма). */
+function suggestCatName(st: AppState, key: string): string {
+  const id = key.startsWith('cat:') ? key.slice(4, key.lastIndexOf(':')) : '';
+  const c = (st.imported?.categories ?? []).find((x) => x.id === id);
+  return c ? catName(c) : 'Эта категория';
+}
+
+/** Несколько разовых платежей из одной категории — одной строкой: что нашлось и два действия на всю пачку. */
+function singlePayments(st: AppState, key: string, xs: readonly InstallmentSuggestion[]): HTMLElement {
+  const cat = suggestCatName(st, xs[0]?.key ?? '');
+  const sums = [...xs].sort((a, b) => Number(b.payment) - Number(a.payment)).map((x) => fmt(x.payment)).join(', ');
+  const dismissAll = () => act((x) => xs.reduce((acc, s) => dismiss(s.key)(acc), x), `«${cat}»: больше не предложу заводить рассрочки отсюда`);
+  return h('details', { class: 'fold', 'data-key': `suggest:single:${key}` },
+    h('summary', null, `«${cat}» · ${nWord(xs.length, 'платёж', 'платежа', 'платежей')} разного размера, каждый по одному разу`),
+    h('div', { class: 'stack' },
+      note(`В категории «${cat}» встретились суммы: ${sums}. Каждая — один раз, поэтому понять по ним график нельзя: это могут быть платежи по уже заведённым долгам, а могут быть разовые переводы.`),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: dismissAll }, 'Это не рассрочки'))));
 }
 
 function suggestionCard(st: AppState, s: InstallmentSuggestion): HTMLElement {
@@ -870,8 +942,11 @@ function suggestionCard(st: AppState, s: InstallmentSuggestion): HTMLElement {
   });
   sync();
   // уже заведена вручную — связать, чтобы её платежи находились
-  const linkable = st.obligations.filter((x) => x.kind === 'installment');
-  const linkSel = h('select', { 'aria-label': 'Заведённая рассрочка' }, linkable.map((x) => h('option', { value: x.id }, x.title)));
+  // D248: связать можно с любым заведённым долгом, а не только с рассрочкой.
+  // У мамы владельца кредит на машину заведён как «долг», и список предлагал только «Бритву» и «Ноутбук».
+  const linkable = st.obligations;
+  const kindWord = (k: Obligation['kind']) => (k === 'installment' ? 'рассрочка' : k === 'debt' ? 'долг' : 'регулярный платёж');
+  const linkSel = h('select', { 'aria-label': 'Заведённый долг или рассрочка' }, linkable.map((x) => h('option', { value: x.id }, `${x.title} · ${kindWord(x.kind)}`)));
   const link = linkable.length
     ? h(
         'details',
