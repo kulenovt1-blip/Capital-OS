@@ -1209,3 +1209,12 @@ a.goals-in-money, a.goals-in-money * { text-decoration: none; }
 .vl-bar.c0 i { background: var(--area-0); } .vl-bar.c1 i { background: var(--area-1); }
 .vl-bar.c2 i { background: var(--area-2); } .vl-bar.c3 i { background: var(--area-3); }
 .vl-bar.c4 i { background: var(--area-4); }
+
+/* D259: когда одна доля мала, подписи уходят под полосу — внутри они вылезали и перекрывались. */
+.viz-split-wrap { display: flex; flex-direction: column; gap: 8px; }
+.viz-split.bare { height: 20px; gap: 2px; }
+.viz-split.bare .seg { padding: 0; min-width: 3px; border-radius: 4px; }
+.viz-split-leg { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.viz-split-leg .sl { display: flex; align-items: center; gap: 7px; font-size: calc(14px * var(--fz)); }
+.viz-split-leg .dot { width: 11px; height: 11px; border-radius: 3px; background: var(--t); flex: none; }
+.viz-split-leg b { font-weight: 800; white-space: nowrap; }

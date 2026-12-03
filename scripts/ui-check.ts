@@ -17,7 +17,7 @@
 import { chromium } from 'playwright';
 import { serializeState } from '../engine/index';
 import { BASE, TODAY, STATES, SCREENS, put, todayOf } from './ui-states';
-import { FORBIDDEN, inPage, noAnchor, restIsBiggest, wallOfText, zeroAction } from './ui-rules';
+import { clipped, FORBIDDEN, inPage, noAnchor, restIsBiggest, wallOfText, zeroAction } from './ui-rules';
 
 /**
  * Экраны, на которых пока не за что зацепиться глазу (D240). Это долг, а не разрешение: список должен
@@ -135,6 +135,7 @@ for (const scheme of ['light', 'dark'] as const) {
       // D256: смысловые проверки — действие над нулём и диаграмма, где «остальное» крупнее всех
       problems.push(...(await page.evaluate(zeroAction)));
       problems.push(...(await page.evaluate(restIsBiggest)));
+      problems.push(...(await page.evaluate(clipped)));
       if (hash.includes('~') && (await page.locator('.sheet').count()) === 0) problems.push(`лист не открылся — под адресом ${hash} показан экран, а не лист`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (overflow > 0) problems.push(`горизонтальная прокрутка: страница шире экрана на ${overflow} px`);
