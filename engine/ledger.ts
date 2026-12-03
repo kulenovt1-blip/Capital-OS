@@ -367,7 +367,7 @@ export function monthlyFlows(ops: readonly ClassifiedOp[], months: readonly Mont
 export function averageMonthly(ops: readonly ClassifiedOp[], today: IsoDate, cls: OpClass, n: number): { monthly: Money; months: number } {
   let first: IsoDate | null = null;
   for (const c of ops) if (first === null || c.op.date < first) first = c.op.date;
-  const months = first === null ? [] : fullMonthsBefore(today, n).filter((m) => m >= monthKey(first!));
+  const months = dataMonths(ops, today, n);
   if (!months.length) return { monthly: ZERO, months: 0 };
   const flows = monthlyFlows(ops, months);
   const total = sum(months.map((m) => flows[m]!.byClass[cls] ?? ZERO));
@@ -377,6 +377,43 @@ export function averageMonthly(ops: readonly ClassifiedOp[], today: IsoDate, cls
 /** Минимум записей, чтобы оценить «обычно» по последним дням (холодный старт). */
 const PARTIAL_MIN_DAYS = 7;
 const PARTIAL_MIN_OPS = 10;
+
+/**
+ * Месяцы, по которым можно судить о привычках (D234). Полные месяцы перед сегодняшним, начиная с первых данных,
+ * из которых выброшены месяцы без единой записи.
+ *
+ * Почему так, вопреки прежнему правилу D31 («пустой месяц внутри данных — ноль»): месяц, в котором человек не
+ * записал вообще ничего, — это не «потратил ноль», а «не вёл учёт». У того, кто ведёт записи непрерывно, таких
+ * месяцев нет и ничего не меняется; у того, кто забросил учёт на полгода, прежнее правило превращало его обычные
+ * траты в ноль, а месяцы с записями — во «всплеск на фоне нулей», про который приложение само же и спрашивало.
+ * На бэкапе из ноября 2026 (записи в 7 месяцах из 23) медиана базовых трат была 0 ₸ вместо 57 071 ₸.
+ *
+ * Пустой месяц в отдельной категории по-прежнему ноль: если записи за месяц есть, а в этой категории их нет,
+ * значит, в ней и правда не тратили. Выбрасывается только месяц, где нет ни одной операции любого рода.
+ */
+export function recordedMonths(ops: readonly ClassifiedOp[]): Set<MonthKey> {
+  const s = new Set<MonthKey>();
+  for (const c of ops) s.add(monthKey(c.op.date));
+  return s;
+}
+
+/** Последние `n` полных месяцев, в которых есть хоть одна запись. `from` — не раньше первых данных. */
+export function dataMonths(ops: readonly ClassifiedOp[], today: IsoDate, n: number): MonthKey[] {
+  let first: IsoDate | null = null;
+  for (const c of ops) if (first === null || c.op.date < first) first = c.op.date;
+  if (first === null) return [];
+  const rec = recordedMonths(ops);
+  return fullMonthsBefore(today, n).filter((m) => m >= monthKey(first!) && rec.has(m));
+}
+
+/** Сколько полных месяцев окна остались без единой записи — чтобы сказать об этом на экране, а не молчать. */
+export function skippedMonths(ops: readonly ClassifiedOp[], today: IsoDate, n: number): number {
+  let first: IsoDate | null = null;
+  for (const c of ops) if (first === null || c.op.date < first) first = c.op.date;
+  if (first === null) return 0;
+  const rec = recordedMonths(ops);
+  return fullMonthsBefore(today, n).filter((m) => m >= monthKey(first!) && !rec.has(m)).length;
+}
 
 export interface Baseline {
   cls: OpClass;
@@ -401,7 +438,10 @@ export function baselineMonthly(ops: readonly ClassifiedOp[], today: IsoDate, cl
   let first: IsoDate | null = null;
   for (const c of ops) if (first === null || c.op.date < first) first = c.op.date;
   // window — выбранные месяцы (D113: например, только без зарплаты); иначе последние n полных
-  const months = window ?? (first === null ? [] : fullMonthsBefore(today, n).filter((m) => m >= monthKey(first!)));
+  // месяцы без единой записи выбрасываются и из заданного окна тоже (D234): учёт в них не вёлся
+  const rec = recordedMonths(ops);
+  const months = (window ?? (first === null ? [] : fullMonthsBefore(today, n).filter((m) => m >= monthKey(first!)))).filter((m) => rec.has(m));
+  const skipped = skippedMonths(ops, today, n);
   const flows = monthlyFlows(ops, months);
   const values = months.map((m) => sum(list.map((c) => flows[m]!.byClass[c] ?? ZERO)));
   let med = median(values);
@@ -422,13 +462,27 @@ export function baselineMonthly(ops: readonly ClassifiedOp[], today: IsoDate, cl
       }
     }
   }
-  const explanation: Explanation = [
-    step('baseline.median', `${name} в обычный месяц: ${money(med)} — медиана за ${months.length} полн. мес. (${months.map((m, i) => `${formatMonthRu(m)}: ${money(values[i]!)}`).join('; ') || 'нет данных'})`, { amount: med }),
-  ];
+  const explanation: Explanation = [];
+  // при холодном старте строка про медиану за 0 месяцев только путает: число взято не из неё
   if (partialDays !== undefined) {
     explanation.push(step('baseline.partial', `Полных месяцев с записями нет — «${name.toLowerCase()}» оценены по последним ${partialDays} дням записей, пересчитанным на месяц: ${money(med)}. Это грубая оценка`, { level: 'warn', amount: med }));
-  } else if (months.length < n) {
+  } else {
+    explanation.push(step('baseline.median', `${name} в обычный месяц: ${money(med)} — медиана за ${months.length} полн. мес. (${months.map((m, i) => `${formatMonthRu(m)}: ${money(values[i]!)}`).join('; ') || 'нет данных'})`, { amount: med }));
+  }
+  if (partialDays === undefined && months.length < n) {
     explanation.push(step('baseline.short', `Данных меньше ${n} полных месяцев (${months.length}) — оценка «${name.toLowerCase()}» менее надёжна`, { level: 'warn' }));
+  }
+  if (skipped > 0) {
+    const kept = n - skipped;
+    explanation.push(
+      step(
+        'baseline.gaps',
+        kept === 0
+          ? `Ни в одном из последних ${n} месяцев нет записей — учёт в них не вёлся, поэтому считать по ним нечего`
+          : `Учёт вёлся ${kept} мес. из ${n}: ${skipped} мес. без единой записи в расчёт не входят (иначе они тянули бы «${name.toLowerCase()}» к нулю)`,
+        { level: 'warn' },
+      ),
+    );
   }
   return { cls: list[0] ?? 'E_base', classes: [...list], months: [...months], values, median: med, ...(partialDays !== undefined ? { partialDays } : {}), explanation };
 }

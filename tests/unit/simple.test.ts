@@ -395,14 +395,18 @@ describe('вердикты целей и запас прочности', () => {
 describe('D104: «Нужно проверить»', () => {
   const op = (id: string, date: string, amount: number) => ({ op: { id, date, amount: tenge(amount) } as never, cls: 'U_E_check' as never, reason: '', ruleIndex: null });
 
-  it('averageMonthly: среднее по полным месяцам с начала данных, не больше n', () => {
+  it('averageMonthly: среднее по месяцам с записями, не больше n (D234)', () => {
     const ops = [op('a', '2026-07-03', 30_000), op('b', '2026-09-10', 60_000), op('c', '2026-10-05', 999_000)];
     const r = averageMonthly(ops, TODAY, 'U_E_check' as never, 12);
-    // полные месяцы до октября: июль, август, сентябрь → (30 000 + 0 + 60 000) / 3
-    expect(r.months).toBe(3);
-    expect(r.monthly).toBe(tenge(30_000));
+    // полные месяцы до октября: июль и сентябрь; в августе нет ни одной записи → (30 000 + 60 000) / 2
+    expect(r.months).toBe(2);
+    expect(r.monthly).toBe(tenge(45_000));
     expect(averageMonthly([], TODAY, 'U_E_check' as never, 12)).toEqual({ monthly: 0, months: 0 });
-    expect(averageMonthly(ops, TODAY, 'U_E_check' as never, 2).months).toBe(2);
+    // окно n=2 — это август и сентябрь; из них с записями только сентябрь
+    expect(averageMonthly(ops, TODAY, 'U_E_check' as never, 2).months).toBe(1);
+    // а при непрерывном учёте окно n действительно ограничивает: записи в июле–сентябре, n=2 → два месяца
+    const dense = [op('d', '2026-07-03', 10_000), op('e', '2026-08-03', 10_000), op('f', '2026-09-03', 10_000)];
+    expect(averageMonthly(dense, TODAY, 'U_E_check' as never, 2).months).toBe(2);
   });
 
   it('unconfirmed / confirmGuessed: угаданные по названию снимаются, не узнанные остаются', () => {

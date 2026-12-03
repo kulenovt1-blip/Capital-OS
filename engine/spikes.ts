@@ -10,7 +10,7 @@
  */
 import { median, sum, tenge, ZERO, type Money } from './money';
 import { fullMonthsBefore, monthKey, type IsoDate, type MonthKey } from './date';
-import { monthlyFlows } from './ledger';
+import { dataMonths, monthlyFlows } from './ledger';
 import { classRegistry } from './classes';
 import type { ClassifiedOp, OpClass } from './classify';
 import type { Overview } from './overview';
@@ -58,7 +58,8 @@ export function spikeFacts(state: AppState, today: IsoDate, o: Overview): SpikeF
   const ops = o.classification?.ops ?? [];
   let first: IsoDate | null = null;
   for (const c of ops) if (first === null || c.op.date < first) first = c.op.date;
-  const months = first === null ? [] : fullMonthsBefore(today, 12).filter((m) => m >= monthKey(first!));
+  // всплеск считается на фоне месяцев с записями, а не на фоне месяцев без учёта (D234)
+  const months = dataMonths(ops, today, 12);
   if (months.length < SPIKE.minMonths) return [];
   const flows = monthlyFlows(ops, months);
   // «обычные месячные траты» — медиана суммы всех расходных классов (кроме рассрочек и исключённых)
