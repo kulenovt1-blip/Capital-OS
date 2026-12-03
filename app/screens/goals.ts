@@ -152,18 +152,23 @@ defineSheet('goal-new', (arg) => {
 
 // ───────────────────────── подушка ─────────────────────────
 
-type CushionMode = 'essential' | 'all' | 'custom';
+type CushionMode = 'essential' | 'all';
 
 defineSheet('cushion', () => {
   const st = getState();
   const o = ov();
   const g = st.goals.find((x) => isCushion(x) && x.status !== 'cancelled');
   const shown = o.goals.find((x) => x.id === g?.id);
-  let mode: CushionMode = g ? (g.targetRule ? (g.targetRule.basis ?? 'essential') : 'custom') : 'essential';
-  let months = g?.targetRule?.months ?? st.settings.reserveMonths;
+  // D255: у запаса единица измерения — месяцы, а не тенге. Режим «Своя сумма» давал второе значение слова
+  // «запас»: у мамы владельца цель стояла на 1,6 млн ₸, а ступень 3 требовала 350 тыс ₸, и оба числа
+  // висели рядом на обзоре. Фиксированная сумма к тому же не пересчитывается, когда траты меняются.
+  let mode: CushionMode = g?.targetRule?.basis ?? 'essential';
   const ess = o.spend.usualMonthly - o.spend.regularMedian + o.spend.obligationsMonthly;
   const all = o.spend.usualMonthly + o.spend.obligationsMonthly;
-  const amount = moneyInput('custom', g && !g.targetRule ? g.targetMin : undefined);
+  // Старую свою сумму не перетираем молча: показываем, сколько это месяцев, и человек сохраняет сам.
+  const legacy = g && !g.targetRule ? g.targetMin : null;
+  const perNow = mode === 'all' ? all : ess;
+  let months = g?.targetRule?.months ?? (legacy && perNow > 0 ? Math.max(1, Math.min(24, Math.round(Number(legacy) / perNow))) : st.settings.reserveMonths);
   const monthsIn = h('input', { name: 'months', type: 'number', min: 1, max: 24, inputmode: 'numeric', value: String(months) });
   const preview = h('div', { class: 'card stack' });
   const modeBox = h('div');
@@ -171,43 +176,34 @@ defineSheet('cushion', () => {
     months = Math.max(1, Math.min(24, Number(monthsIn.value) || 3));
     const per = mode === 'all' ? all : ess;
     modeBox.replaceChildren(
-      seg([['essential', 'Обязательное + жизнь'], ['all', 'Все обычные траты'], ['custom', 'Своя сумма']] as const, mode, (v) => ((mode = v), draw()), 'Из чего подушка'),
+      seg([['essential', 'Обязательное + жизнь'], ['all', 'Все обычные траты']] as const, mode === 'all' ? 'all' : 'essential', (v) => ((mode = v), draw()), 'Из чего подушка'),
     );
-    amount.closest('label')?.toggleAttribute('hidden', mode !== 'custom');
-    monthsIn.closest('label')?.toggleAttribute('hidden', mode === 'custom');
     preview.replaceChildren(
-      ...(mode === 'custom'
-        ? [h('strong', null, 'Своя сумма'), h('div', { class: 'muted' }, 'Подушка не пересчитывается сама — сумму меняешь ты.')]
-        : [
-            h('strong', null, `${months} мес. × ${fmt(per as Money)} = ${fmt((per * months) as Money)}`),
-            h('div', { class: 'muted' }, mode === 'all' ? 'В месяц: повседневные и регулярные траты + платежи по долгам. Пересчитывается сама.' : 'В месяц: повседневные траты (еда, дорога, связь, быт) + платежи по долгам. Пересчитывается сама.'),
-          ]),
+      h('strong', null, `${nWord(months, 'месяц', 'месяца', 'месяцев')} × ${fmt(per as Money)} = ${fmt((per * months) as Money)}`),
+      h('div', { class: 'muted' }, mode === 'all' ? 'В месяц: повседневные и регулярные траты + платежи по долгам. Пересчитывается сама.' : 'В месяц: повседневные траты (еда, дорога, связь, быт) + платежи по долгам. Пересчитывается сама.'),
     );
   };
-  const form = h('form', { id: 'cushion-form', class: 'stack' }, modeBox, field('На сколько месяцев', monthsIn), field('Сумма подушки, ₸', amount), preview);
+  const form = h('form', { id: 'cushion-form', class: 'stack' },
+    legacy
+      ? h('div', { class: 'rd-warn' },
+          h('strong', null, `Было вписано ${fmt(legacy)} — это примерно ${nWord(months, 'месяц', 'месяца', 'месяцев')}`),
+          h('div', null, 'Запас считается в месяцах: так он сам подстраивается, когда траты меняются, и видно, сколько нужно для следующей ступени. Поправь число месяцев, если хочешь, и сохрани.'))
+      : null,
+    modeBox, field('На сколько месяцев', monthsIn), preview);
   monthsIn.addEventListener('input', draw);
   queueMicrotask(draw);
   draw();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const custom = readMoney(form, 'custom');
-    if (mode === 'custom' && (custom === null || custom <= 0)) return toast('Введи сумму подушки', 'error');
-    const rule = mode === 'custom' ? undefined : { kind: 'months_of_base' as const, months, basis: mode };
+    const rule = { kind: 'months_of_base' as const, months, basis: mode === 'all' ? ('all' as const) : ('essential' as const) };
     await act((s) => {
       const cur = s.goals.find((x) => isCushion(x) && x.status !== 'cancelled');
       if (!cur) {
         const base = starterGoals(today())[0]!;
         const id = s.goals.some((x) => x.id === base.id) ? newId('goal') : base.id;
-        const next: Goal = { ...base, id, title: 'Подушка', order: 0, ...(rule ? { targetRule: rule } : { targetMin: custom! }) };
-        if (!rule) delete next.targetRule;
-        return { ...s, goals: [...s.goals, next] };
+        return { ...s, goals: [...s.goals, { ...base, id, title: 'Подушка', order: 0, targetRule: rule }] };
       }
-      const next: Goal = { ...cur, order: cur.order ?? 0, history: [...cur.history, { date: today(), field: 'targetRule', from: cur.targetRule ?? cur.targetMin, to: rule ?? custom, reason: 'подушка изменена' }] };
-      if (rule) next.targetRule = rule;
-      else {
-        delete next.targetRule;
-        next.targetMin = custom!;
-      }
+      const next: Goal = { ...cur, order: cur.order ?? 0, targetRule: rule, history: [...cur.history, { date: today(), field: 'targetRule', from: cur.targetRule ?? cur.targetMin, to: rule, reason: 'подушка изменена' }] };
       return { ...s, goals: s.goals.map((x) => (x.id === cur.id ? next : x)) };
     }, g ? 'Подушка изменена' : 'Подушка создана');
     closeSheet();
