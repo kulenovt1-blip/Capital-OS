@@ -15,7 +15,7 @@ const approx = (tenge: number): string => `≈ ${fmtShort(Math.round(tenge * 100
 
 export interface RoadCond {
   title: string;
-  /** Что есть сейчас: «4,5 из 6 мес.», «62 % · нужно не больше 50 %», «выполнено»; пусто — условие только словами. */
+  /** Что есть сейчас, в самой короткой форме: «4,5 из 6 мес.», «62 %», «выполнено». Правило и объяснение — в `hint` (D240). */
   value: string;
   /** 0–1 для полоски; null — полоска не нужна. */
   ratio: number | null;
@@ -77,7 +77,7 @@ export function roadOf(v: PositionView): RoadModel | null {
     const c = v.l5;
     conds.push({ title: 'Деньги на год обычной жизни', value: c.lifeReserve.ok ? `выполнено · ${nfDown(c.lifeReserve.have)} мес.` : `${nfDown(c.lifeReserve.have)} из ${c.lifeReserve.need} мес.`, ratio: Math.max(0, Math.min(1, c.lifeReserve.have / c.lifeReserve.need)), done: c.lifeReserve.ok, kind: 'life', hint: c.lifeReserve.ok ? undefined : 'Со всеми обычными тратами, не только необходимыми' });
     const sh = c.essentialShare.have;
-    conds.push({ title: 'На обязательное — до половины дохода', value: sh === null ? 'дохода нет — не посчитать' : c.essentialShare.ok ? `выполнено · ${pct(sh)}` : `${pct(sh)} · нужно не больше ${pct(c.essentialShare.max)}`, ratio: sh === null ? 0 : Math.max(0, Math.min(1, c.essentialShare.max / sh)), done: c.essentialShare.ok, kind: 'share', hint: c.essentialShare.ok ? undefined : 'Еда, жильё, связь, дорога и платежи по долгам' });
+    conds.push({ title: 'На обязательное — до половины дохода', value: sh === null ? 'дохода нет' : c.essentialShare.ok ? `выполнено · ${pct(sh)}` : pct(sh), ratio: sh === null ? 0 : Math.max(0, Math.min(1, c.essentialShare.max / sh)), done: c.essentialShare.ok, kind: 'share', hint: c.essentialShare.ok ? undefined : `Нужно не больше ${pct(c.essentialShare.max)}. Это еда, жильё, связь, дорога и платежи по долгам` });
     const sr = c.savingRate.have;
     conds.push({ title: 'Откладываешь от 10 % дохода', value: sr === null ? 'истории пока мало' : c.savingRate.ok ? `выполнено · ${pct(sr)}` : `${pct(Math.max(0, sr))} из ${pct(c.savingRate.min)}`, ratio: sr === null ? 0 : Math.max(0, Math.min(1, sr / c.savingRate.min)), done: c.savingRate.ok, kind: 'rate' });
     conds.push({ title: 'Откладываешь стабильно', value: c.habit.ok ? 'выполнено' : c.habit.have === null ? 'истории пока мало' : `${Math.round((c.habit.have / 100) * 6)} из 6 месяцев · нужно от 5`, ratio: c.habit.have === null ? 0 : Math.max(0, Math.min(1, c.habit.have / 100 / (5 / 6))), done: c.habit.ok, kind: 'habit', hint: c.habit.ok ? undefined : 'Месяцы, когда после всех трат что-то осталось' });

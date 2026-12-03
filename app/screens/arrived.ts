@@ -4,7 +4,7 @@
  * «переведи в банке» → «Перевёл в банке — подтвердить» (D105).
  * Старый экран сравнения вариантов — «Другие способы распределить».
  */
-import { arrivedIncomes, commitSetAside, spendGap, splitAmount, splitIncome, type ArrivedIncome, type Money, type SimpleSplit } from '../../engine/index';
+import { arrivedIncomes, commitSetAside, manualStartOf, spendGap, splitAmount, splitIncome, type ArrivedIncome, type Money, type SimpleSplit } from '../../engine/index';
 import { h, toast } from '../dom';
 import { getState, today, update } from '../store';
 import { errorsBox, fmt, fmtDay, moneyInput, newId, readMoney, row, rows, seg, stickyBar } from '../ui';
@@ -212,9 +212,11 @@ async function markHandled(opId: string, title: string): Promise<void> {
 export function renderArrived(rerender: () => void): HTMLElement {
   const st = getState();
   const root = h('div', { class: 'screen' });
-  if (!st.imported) {
+  // D239: делить пришедшие деньги можно и по оценке — нужны балансы и обычные траты, а они есть
+  if (!st.imported && !manualStartOf(st).ready) {
     root.append(
-      h('div', { class: 'card stack' }, h('strong', null, 'Сначала загрузи бэкап'), h('p', { class: 'muted' }, 'Без него неизвестны балансы и обычные траты — делить пришедшие деньги не из чего.'), h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап')),
+      h('div', { class: 'card stack' }, h('strong', null, 'Пока нечего делить'), h('p', { class: 'muted' }, 'Чтобы разложить пришедшие деньги, нужно знать балансы и обычные траты: загрузи бэкап или заполни своё положение вручную.'),
+        h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап'), h('a', { class: 'btn wide', href: '#/manual' }, 'Заполнить вручную')),
     );
     return root;
   }

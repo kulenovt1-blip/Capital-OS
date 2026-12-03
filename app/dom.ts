@@ -172,6 +172,22 @@ export function toast(text: string, opts: ToastOptions | 'info' | 'error' = {}):
 }
 
 /** Спрятать сообщение. При переходе на другой экран гаснет только сообщение без «Отменить». */
+/**
+ * Экранирование для разметки, которую мы собираем строкой (SVG в app/viz.ts): в подписи попадают названия
+ * категорий и целей, то есть данные человека. Без этого они бы вставлялись в HTML как есть.
+ */
+export function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&#39;'));
+}
+
+/** Контейнер с готовой SVG-разметкой. Разметку собирает код приложения, данные в ней экранированы `esc`. */
+export function rawSvg(markup: string, cls?: string): HTMLElement {
+  const el = document.createElement('div');
+  if (cls) el.className = cls;
+  el.innerHTML = markup;
+  return el;
+}
+
 export function hideToast(force = false): void {
   if (!force && toastUndo) return;
   const el = document.getElementById('toast');
@@ -180,8 +196,59 @@ export function hideToast(force = false): void {
 }
 
 /** Кнопка ⓘ с пояснением понятия. Открывается по нажатию (на телефоне нет наведения), закрывается повторным нажатием, Esc или нажатием вне. */
+/**
+ * Разметка пояснения (D245): первая фраза — лид, дальше абзацы по полторы фразы,
+ * а термины в «кавычках» и суммы — полужирным. Владелец: «под сплошным текстом я не требовал
+ * исключительно картинки — где-то внимание, где-то размер, где-то контур».
+ * Пояснения в приложении написаны ровной прозой на 200–900 знаков; глазу в ней не за что зацепиться,
+ * хотя названия экранов и кнопок в них уже выделены кавычками — осталось показать это глазу.
+ */
+export function richText(text: string, lead = true): HTMLElement[] {
+  const marks = (s: string): (string | HTMLElement)[] => {
+    const out: (string | HTMLElement)[] = [];
+    // «термин в кавычках» и суммы вида 12 345 ₸ / 30 % — это и есть готовые зацепки
+    const re = /«[^»]{1,60}»|\d[\d\u00a0\u202f ]*(?:₸|%)/g;
+    let last = 0;
+    for (let m = re.exec(s); m; m = re.exec(s)) {
+      if (m.index > last) out.push(s.slice(last, m.index));
+      out.push(h('b', null, m[0]));
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) out.push(s.slice(last));
+    return out;
+  };
+  // длинную фразу дорезаем по «—» и «:»: одно предложение на 265 знаков — та же стена, только из одной фразы
+  const split = (x: string): string[] => {
+    if (x.length <= 170) return [x];
+    const at = Math.max(x.lastIndexOf(' — ', 190), x.lastIndexOf(': ', 190), x.lastIndexOf('; ', 190));
+    if (at < 15) return [x];
+    return [x.slice(0, at + (x[at] === ';' ? 1 : 0)).trim(), ...split(x.slice(at + 2).trim())];
+  };
+  const sentences = text.split(/(?<=[.!?])\s+(?=[«А-ЯЁA-Z])/).flatMap((x) => (x.trim() ? split(x.trim()) : []));
+  if (sentences.length <= 1) return [h('p', null, ...marks(text))];
+  const parts: HTMLElement[] = [];
+  const first = sentences[0]!;
+  const rest = sentences.slice(1);
+  if (lead) parts.push(h('p', { class: 'rt-lead' }, ...marks(first)));
+  const body = lead ? rest : sentences;
+  // абзац — не больше двух фраз и не больше 230 знаков: длиннее на телефоне читается как стена
+  let buf: string[] = [];
+  const flush = () => {
+    if (!buf.length) return;
+    parts.push(h('p', { class: 'rt-body' }, ...marks(buf.join(' '))));
+    buf = [];
+  };
+  for (const x of body) {
+    // решаем ДО того, как положить фразу: иначе две длинные фразы складываются в абзац на 260 знаков
+    if (buf.length && (buf.length >= 2 || buf.join(' ').length + x.length > 150)) flush();
+    buf.push(x);
+  }
+  flush();
+  return parts;
+}
+
 export function infoButton(title: string, text: string): HTMLElement {
-  const pop = h('div', { class: 'info-pop', role: 'tooltip', hidden: true }, h('strong', null, title), h('p', null, text));
+  const pop = h('div', { class: 'info-pop', role: 'tooltip', hidden: true }, h('strong', null, title), ...richText(text));
   const btn = h('button', { class: 'info', type: 'button', 'aria-label': `Пояснение: ${title}`, 'aria-expanded': 'false' });
   const wrap = h('span', { class: 'info-wrap' }, btn, pop);
   const close = () => {

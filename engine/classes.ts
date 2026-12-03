@@ -7,7 +7,7 @@
 import { isMoney, type Money } from './money';
 import type { IsoDate } from './date';
 import { money } from './explain';
-import { CLASS_LABELS, EXPENSE_CLASSES, INCOME_CLASSES, type ClassificationSettings, type OpClass } from './classify';
+import { CLASS_LABELS, EXPENSE_CLASSES, INCOME_CLASSES, UNCHECKED_CLASS_ID, type ClassificationSettings, type OpClass } from './classify';
 import { formatDateRu, isIsoDate } from './date';
 
 export type ExpenseBehavior = 'base' | 'regular' | 'irregular' | 'temporary' | 'excluded' | 'installment';
@@ -63,8 +63,8 @@ export interface ClassSettings {
 
 export const DEFAULT_CLASS_SETTINGS: ClassSettings = { custom: [], overrides: {} };
 
-/** Категории, которые приложение не узнало (D104): свой тип «Не проверено», в прогнозе — по среднему, не как регулярные. */
-export const UNCHECKED_CLASS_ID = 'U_E_check' as OpClass;
+// UNCHECKED_CLASS_ID живёт в classify.ts (там идентификаторы классов) и реэкспортируется отсюда: на него ссылаются оба слоя
+export { UNCHECKED_CLASS_ID } from './classify';
 
 const DEFAULT_BEHAVIOR: Record<string, Behavior> = {
   E_base: 'base',

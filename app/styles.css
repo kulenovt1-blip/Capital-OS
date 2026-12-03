@@ -11,6 +11,7 @@
   --bg: #edf1f2; --surface: #ffffff; --surface-sunken: #d3e4e6; --surface-inverse: #0b6b72; --on-inverse: #ffffff; --on-inverse-muted: #e3f4f5;
   --ink: #10222b; --ink-2: #34505c; --muted: #4d6570; --line: #d3e4e6; --line-strong: #b4ccd0; --divider: #e3eef0;
   --primary: #0b6b72; --on-primary: #ffffff; --accent: #0b6b72; --threshold: #c2571a;
+  --area-0: #0b6b72; --area-0-ink: #ffffff; --area-1: #b14d14; --area-1-ink: #ffffff; --area-2: #11704f; --area-2-ink: #ffffff; --area-3: #2f6f75; --area-3-ink: #ffffff; --area-4: #cfe0e3; --area-4-ink: #10222b;
   --good: #1f7a3a; --good-tint: #e2f0e5; --on-good-tint: #1a5e2f;
   --warn: #8a4210; --warn-tint: #fdeedd; --on-warn-tint: #6b3208; --warn-line: #efc9a3;
   --bad: #a82a19; --bad-tint: #fbe7e3; --on-bad-tint: #7f1d10; --bad-line: #e6c3bc;
@@ -27,6 +28,7 @@
   --bg: #0e1a1f; --surface: #16262d; --surface-sunken: #1f343c; --surface-inverse: #0f5d64; --on-inverse: #ffffff; --on-inverse-muted: #d4eef0;
   --ink: #e8f1f3; --ink-2: #c3d5da; --muted: #9db5bc; --line: #26414a; --line-strong: #3a5a65; --divider: #1f343c;
   --primary: #4fc3cb; --on-primary: #06262a; --accent: #4fc3cb; --threshold: #f08a4b;
+  --area-0: #4fc3cb; --area-0-ink: #06262a; --area-1: #f08a4b; --area-1-ink: #06262a; --area-2: #3ccf98; --area-2-ink: #06262a; --area-3: #2a6a72; --area-3-ink: #e8f1f3; --area-4: #44606a; --area-4-ink: #e8f1f3;
   --good: #5cc27a; --good-tint: #16301f; --on-good-tint: #bfe8c9;
   --warn: #f0a064; --warn-tint: #3a2412; --on-warn-tint: #f6d3b4; --warn-line: #6b4524;
   --bad: #ff8f7e; --bad-tint: #3d1a15; --on-bad-tint: #ffcfc7; --bad-line: #6e3028; --on-bad: #2a0b06;
@@ -120,6 +122,39 @@ main { padding: 0 16px 16px; }
 .hero .subline { font-size: calc(15px * var(--fz)); color: var(--on-inverse-muted); }
 .hero .info { color: var(--on-inverse-muted); }
 .hero .link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; color: var(--on-inverse); font-weight: 700; text-decoration: none; background: none; border: 0; padding: 0; font-size: calc(15px * var(--fz)); cursor: pointer; }
+/* полоска прогресса внутри крупной карточки: светлая на тёмном, в отличие от .dbar на обычном фоне (D240) */
+.hero-bar { display: block; height: 6px; border-radius: 3px; background: rgb(255 255 255 / 18%); overflow: hidden; margin-top: 12px; }
+.hero-bar > span { display: block; height: 100%; background: var(--on-inverse); border-radius: 3px; }
+/* условия отдельной карточкой на «Как дойти»: та же вёрстка, что в «Плане», но со своим фоном */
+.rd-conds.card { padding: 2px 16px; }
+/* полоска в подписи строки списка: над текстом, во всю ширину (D240) */
+.stack-tight { display: flex; flex-direction: column; gap: 4px; }
+/* Полоска доли — самостоятельный кирпич (D240). До этого `.dbar` оживала только внутри .rd-cond,
+   .rd-score и .rs-bar: в любом другом месте она была невидимой, и полоски молча не появлялись. */
+.dbar { position: relative; display: block; width: 100%; height: 8px; border-radius: 4px; background: var(--surface-sunken); overflow: hidden; }
+.dbar > .dfill { display: block; height: 100%; border-radius: 4px; background: var(--primary); }
+
+/* «Где можно сэкономить» (D240): название и выгода в строку, доля полоской во всю ширину под ними */
+.sv-list { padding: 2px 16px; }
+.sv-row { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid var(--divider); color: var(--ink); text-decoration: none; min-height: 44px; }
+.sv-list .sv-row:first-child { border-top: 0; }
+.sv-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sv-title { font-size: calc(15px * var(--fz)); font-weight: 700; }
+.sv-gain { flex: none; white-space: nowrap; font-weight: 700; }
+.sv-sub { font-size: calc(13px * var(--fz)); color: var(--ink-muted); }
+
+/* номер ступени кружком, пройденные — галочкой: видно путь, а не только текущее место (D240) */
+.pos-ladder-mark { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: calc(13px * var(--fz)); font-weight: 800; background: var(--surface-sunken); color: var(--ink-muted); }
+.pos-ladder-list li.is-passed .pos-ladder-mark { background: var(--good-tint); color: var(--on-good-tint); }
+.pos-ladder-list li.is-current .pos-ladder-mark { background: var(--primary); color: var(--on-primary); }
+.pos-ladder-name { display: flex; align-items: center; gap: 8px; }
+/* лесенка внутри крупной карточки: светлее фона, как .hero-bar */
+.hero .pos-bars { margin-top: 12px; }
+.hero .pos-bars > span { background: rgb(255 255 255 / 22%); }
+.hero .pos-bars > span.on { background: var(--on-inverse); }
+.stack-tight .dbar { width: 100%; }
+.rd-conds.card .rd-cond:first-child { border-top: 0; }
+
 .cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
 .cell { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; min-width: 0; color: var(--ink); text-decoration: none; }
 a.cell:active { background: var(--surface-sunken); }
@@ -834,6 +869,9 @@ a.rd-link:active { opacity: 0.6; }
 .rd-cond.ok .rd-dot { background: var(--primary); border-color: var(--primary); }
 .rd-cond-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .rd-cond-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.rd-cond-title { flex: 1 1 auto; min-width: 0; }
+/* справа только текущее число — оно короткое и не должно переноситься (D240) */
+.rd-cond-val { flex: 0 0 auto; white-space: nowrap; }
 .rd-cond-title { font-size: calc(15px * var(--fz)); font-weight: 700; }
 .rd-cond-val { font-size: calc(14px * var(--fz)); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--warn); text-align: right; }
 .rd-cond.ok .rd-cond-val { color: var(--good); }
@@ -963,3 +1001,161 @@ a.rd-link:active { opacity: 0.6; }
 .pc-level { font-size: calc(14px * var(--fz)); color: var(--ink-2); font-weight: 600; }
 .persona-card .btn.wide { width: 100%; }
 .act-card > .btn { min-height: 44px; }
+
+/* ───────────────────────── Визуальный язык (D241) ─────────────────────────
+   Кирпичи из app/viz.ts. Форма значит одно и то же везде: кольцо и сосуд — «сколько из сколько»,
+   полоса — доля или срок, пунктир — ориентир, а не факт. Цвета только из переменных темы. */
+.t-primary { --t: var(--primary); }
+.t-good { --t: var(--good); }
+.t-warn { --t: var(--threshold); }
+.t-bad { --t: var(--bad); }
+.t-muted { --t: var(--line-strong); --on-t: var(--ink); }
+
+/* кольцо */
+.viz-ring-wrap { position: relative; display: grid; place-items: center; }
+.viz-ring-svg { display: block; line-height: 0; }
+.viz-ring-track { fill: none; stroke: var(--surface-sunken); stroke-width: 16; }
+.viz-ring-fill { fill: none; stroke: var(--t, var(--primary)); stroke-width: 16; stroke-linecap: round; }
+.viz-ring-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; padding: 0 22px; }
+.viz-ring-mid strong { font-size: calc(30px * var(--fz)); font-weight: 800; letter-spacing: -0.02em; }
+.viz-ring-mid span { font-size: calc(13px * var(--fz)); color: var(--muted); }
+
+/* полоса дней */
+.viz-strip-bars { display: flex; gap: 3px; align-items: flex-end; height: 30px; justify-content: flex-start; }
+.viz-strip-bars i { flex: 1 1 0; height: 22px; border-radius: 3px; background: color-mix(in srgb, var(--primary) 26%, transparent); }
+.viz-strip-bars i.past { height: 12px; background: var(--line); }
+.viz-strip-bars i.now { height: 30px; background: var(--primary); }
+.viz-strip-cap { display: flex; justify-content: space-between; gap: 8px; margin-top: 7px; font-size: calc(13px * var(--fz)); color: var(--muted); }
+.viz-strip-cap .mid { font-weight: 700; color: var(--ink-2); }
+.viz-strip.on-inverse .viz-strip-bars i { background: rgb(255 255 255 / 55%); }
+.viz-strip.on-inverse .viz-strip-bars i.past { background: rgb(255 255 255 / 26%); }
+.viz-strip.on-inverse .viz-strip-bars i.now { background: var(--on-inverse); }
+.viz-strip.on-inverse .viz-strip-cap, .viz-strip.on-inverse .viz-strip-cap .mid { color: var(--on-inverse-muted); }
+
+/* лента потока */
+.viz-flow-bar { display: flex; height: 44px; border-radius: 12px; overflow: hidden; }
+.viz-flow-bar .seg { display: flex; align-items: center; justify-content: center; background: var(--t); color: var(--on-primary); font-size: calc(13px * var(--fz)); font-weight: 800; min-width: 3px; }
+.viz-flow-keys { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; }
+.viz-flow-keys .key { display: inline-flex; align-items: center; gap: 6px; font-size: calc(13px * var(--fz)); color: var(--ink-2); }
+.viz-flow-keys s { width: 10px; height: 10px; border-radius: 3px; background: var(--t); text-decoration: none; flex: none; }
+
+/* лесенка */
+.viz-ladder svg { display: block; width: 100%; height: auto; }
+.viz-ladder-done { fill: var(--primary); }
+.viz-ladder-next { fill: none; stroke: var(--line-strong); stroke-width: 2; stroke-dasharray: 7 6; }
+.viz-ladder-mark { fill: var(--primary); }
+.viz-ladder-num { fill: var(--on-primary); font-size: 11px; font-weight: 800; }
+.viz-ladder.on-inverse .viz-ladder-done { fill: var(--on-inverse); }
+.viz-ladder.on-inverse .viz-ladder-next { stroke: rgb(255 255 255 / 45%); }
+.viz-ladder.on-inverse .viz-ladder-mark { fill: var(--on-inverse); }
+.viz-ladder.on-inverse .viz-ladder-num { fill: var(--surface-inverse); }
+
+/* сосуд цели */
+.viz-vessel svg { display: block; width: 78px; height: 150px; }
+.viz-vessel-case { fill: none; stroke: var(--line-strong); stroke-width: 2; }
+.viz-vessel-fill { fill: var(--t, var(--primary)); }
+.viz-vessel-pace { stroke: var(--threshold); stroke-width: 2; stroke-dasharray: 5 4; }
+.viz-vessel-num { fill: var(--ink); font-size: 16px; font-weight: 800; }
+
+/* дуга показателя */
+.viz-arc svg { display: block; width: 74px; height: 50px; }
+.viz-arc-track { fill: none; stroke: var(--surface-sunken); stroke-width: 8; stroke-linecap: round; }
+.viz-arc-fill { fill: none; stroke: var(--primary); stroke-width: 8; stroke-linecap: round; }
+.viz-arc-num { fill: var(--ink); font-size: 18px; font-weight: 800; }
+
+/* карта площадей */
+.viz-area { display: flex; gap: 8px; }
+.viz-area-col { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.viz-area-cell { border-radius: 14px; padding: 11px 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; color: var(--on-primary); text-decoration: none; min-width: 0; overflow: hidden; }
+.viz-area-cell .n { font-size: calc(14px * var(--fz)); font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viz-area-cell .a { font-size: calc(13px * var(--fz)); font-weight: 700; }
+/*
+ * Пары «фон — текст» для плиток заданы явно, а не через --on-primary: в светлой теме белый текст
+ * на зелёном давал контраст 2,8. И без color-mix: вычисленный цвет приходит как color(srgb …),
+ * а проверка контраста читает только rgb() и считает такую плитку прозрачной.
+ */
+.viz-area-cell.c0 { background: var(--area-0); color: var(--area-0-ink); }
+.viz-area-cell.c1 { background: var(--area-1); color: var(--area-1-ink); }
+.viz-area-cell.c2 { background: var(--area-2); color: var(--area-2-ink); }
+.viz-area-cell.c3 { background: var(--area-3); color: var(--area-3-ink); }
+.viz-area-cell.c4 { background: var(--area-4); color: var(--area-4-ink); }
+
+/* лента событий */
+.viz-time-row { display: flex; gap: 12px; }
+.viz-time-rail { width: 14px; flex: none; display: flex; flex-direction: column; align-items: center; }
+.viz-time-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--t, var(--primary)); flex: none; margin-top: 5px; }
+.viz-time-line { flex: 1; width: 2px; background: var(--divider); }
+.viz-time-body { flex: 1; padding: 0 0 16px; }
+.viz-time-link { flex: 1; text-decoration: none; color: inherit; min-height: 44px; }
+.viz-time-when { font-size: calc(12px * var(--fz)); font-weight: 800; letter-spacing: 0.05em; color: var(--muted); text-transform: uppercase; }
+.viz-time-title { font-size: calc(15px * var(--fz)); font-weight: 700; margin-top: 2px; }
+.viz-time-note { font-size: calc(13px * var(--fz)); color: var(--muted); margin-top: 2px; }
+.viz-time-val { font-size: calc(13px * var(--fz)); font-weight: 800; margin-top: 4px; color: var(--t, var(--primary)); }
+
+/* полоса-сравнение */
+.viz-split { display: flex; height: 44px; border-radius: 12px; overflow: hidden; }
+.viz-split .seg { background: var(--t); color: var(--on-t, var(--on-primary)); display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 4px; overflow: hidden; padding: 0 4px; }
+.viz-split .seg span { font-size: calc(13px * var(--fz)); white-space: nowrap; }
+.viz-split .seg b { font-size: calc(13px * var(--fz)); font-weight: 800; white-space: nowrap; }
+
+/* шкала точности */
+.viz-meter { display: inline-flex; gap: 4px; }
+.viz-meter i { width: 10px; height: 22px; border-radius: 3px; background: var(--surface-sunken); }
+.viz-meter i.on { background: var(--good); }
+
+/* искра */
+.viz-spark svg { display: block; width: 100%; height: 34px; }
+.viz-spark polyline { fill: none; stroke: var(--t, var(--primary)); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* сосуды целей — колонкой с подписью (D241) */
+.viz-vessels { display: flex; gap: 12px; align-items: flex-start; }
+.viz-vessels > * { flex: 1 1 0; min-width: 0; }
+.viz-vessel { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.viz-vessel-art { width: 100%; max-width: 54px; }
+.viz-vessel-label { font-size: calc(13px * var(--fz)); text-align: center; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.viz-vessel-note { font-size: calc(13px * var(--fz)); color: var(--muted); text-align: center; }
+.viz-vessel-num.on-fill { fill: #06211d; }
+a.card, a.card * { text-decoration: none; }
+a.card .viz-head strong { text-decoration: underline; text-underline-offset: 3px; }
+/* шапка карточки-картинки: заголовок слева, пояснение справа (D241) */
+.viz-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.viz-head .muted { font-size: calc(13px * var(--fz)); }
+
+/* два состояния рядом (D241) */
+.viz-cmp-art { display: block; width: 100%; max-width: 250px; margin: 0 auto; }
+.viz-cmp-bar.is-now { fill: var(--line2, #2b4d52); }
+.viz-cmp-bar.is-up { fill: var(--good); }
+.viz-cmp-bar.is-down { fill: var(--bad); }
+.viz-cmp-band { fill: var(--accent); opacity: 0.22; }
+.viz-cmp-link { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 3 4; }
+.viz-cmp-legend { display: flex; max-width: 250px; margin: 6px auto 0; }
+.viz-cmp-col { flex: 1 1 0; text-align: center; }
+.viz-cmp-lbl { font-size: calc(13px * var(--fz)); color: var(--muted); }
+.viz-cmp-val { font-size: calc(19px * var(--fz)); font-weight: 700; }
+.center { text-align: center; }
+/* svg внутри виз-обёрток тянется по ширине, высота — из viewBox (иначе браузер берёт 300×150) */
+.viz-vessel-art > svg, .viz-cmp-art > svg, .viz-ladder > svg, .viz-ring > svg, .viz-arc > svg, .viz-spark > svg { display: block; width: 100%; height: auto; }
+.rd-cond-long { font-size: calc(14px * var(--fz)); font-weight: 700; color: var(--warn); }
+.rd-cond.ok .rd-cond-long { color: var(--good); }
+/* копилки внутри карточки «Всего на счетах» (D243): один предмет — одна карточка */
+.goals-in-money { display: block; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider); }
+a.goals-in-money, a.goals-in-money * { text-decoration: none; }
+/* доля строки в списке (D243) */
+.viz-share { display: block; height: 4px; border-radius: 2px; background: var(--surface-sunken); margin: 5px 0 6px; max-width: 220px; }
+.viz-share > i { display: block; height: 100%; border-radius: 2px; background: var(--t); }
+.viz-area-cell.tiny { justify-content: center; }
+.viz-area-cell.tiny .n { font-size: calc(13px * var(--fz)); }
+/* правая колонка не уже цели для пальца: при доле первой плитки 90 % она сжималась до 40 px (D243) */
+.viz-area > .viz-area-cell:first-child { flex: 0 1 auto; min-width: 88px; }
+.viz-area-col { min-width: 104px; }
+
+/* пояснения: лид крупнее и светлее, продолжение — мельче и приглушённее (D245) */
+.rt-lead { font-size: calc(15px * var(--fz)); line-height: 1.45; margin: 0 0 8px; }
+.rt-body { font-size: calc(14px * var(--fz)); line-height: 1.5; color: var(--muted); margin: 0 0 8px; }
+.rt-body:last-child, .rt-lead:last-child { margin-bottom: 0; }
+.rt-lead b, .rt-body b { font-weight: 650; color: var(--ink); }
+.rt { display: block; }
+.warnline .rt-lead, .warnline .rt-body { color: inherit; }
+/* короткие шаги инструкции: номер слева, жирным — то, что нажимать (D245) */
+.steps-mini { margin: 0 0 10px; padding-left: 22px; display: flex; flex-direction: column; gap: 7px; }
+.steps-mini li { font-size: calc(14px * var(--fz)); line-height: 1.45; }

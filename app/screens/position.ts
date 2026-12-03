@@ -4,14 +4,14 @@
  * Слова без внутренних терминов; коды показателей (N1, V2…) на экране не показываются.
  */
 import { leftText, roadOf, roadHowOf, type RoadCond } from '../road';
-import { SAVING_CUT_PCT, savingOptions, routeTo, type ReserveTarget, LEVEL_NAMES, step, type Explanation, type PositionView } from '../../engine/index';
+import { SAVING_CUT_PCT, savingOptions, routeTo, add, manualStartNote, manualStartOf, type ReserveTarget, LEVEL_NAMES, step, type Explanation, type PositionView } from '../../engine/index';
 import { h } from '../dom';
 import { explainLink, registerExplain } from '../explain';
 import { act, getDemo, getState, today } from '../store';
 import { isSimpleMode } from '../../engine/index';
 import { WEAK_NONE_FROM, shownScore } from '../../engine/position/view';
-import { positionNow, reserveCtx, trust } from '../ctx';
-import { fmt, fmtShort, info, monthTo, row, rows, sub } from '../ui';
+import { ov, positionNow, reserveCtx, trust } from '../ctx';
+import { fmt, fmtShort, hero, info, monthTo, note, row, rows, sub } from '../ui';
 import { reserveRouteParts, setRouteTarget, ROUTE_PLAN_PREFIX } from './plan-how';
 import { defineSheet, sheetHref } from '../main';
 import { currencyRatesBlock } from './settings';
@@ -112,10 +112,15 @@ defineSheet('ladder', () => {
   const more = levelMore(v);
   return {
     title: 'Ступени',
+    // D240: список из пяти абзацев — глазу не за что зацепиться. Сверху лесенка: сразу видно, где ты
     body: h('div', { class: 'stack' },
+      hero(`Ступень ${v.level} из 5`, v.levelName ?? '', v.ladder.find((s) => s.current)?.meaning ?? '', { extra: ladderBars(v) }),
       h('ol', { class: 'pos-ladder-list' },
-        [...v.ladder].reverse().map((s) => h('li', { class: s.current ? 'is-current' : '' },
-          h('div', { class: 'pos-ladder-name' }, `${s.level}. ${s.name}`, s.current ? h('span', { class: 'chip static' }, 'ты здесь') : null),
+        [...v.ladder].reverse().map((s) => h('li', { class: `${s.current ? 'is-current' : ''}${v.level !== null && s.level < v.level ? ' is-passed' : ''}` },
+          h('div', { class: 'pos-ladder-name' },
+            h('span', { class: 'pos-ladder-mark', 'aria-hidden': 'true' }, v.level !== null && s.level < v.level ? '✓' : String(s.level)),
+            h('span', null, s.name),
+            s.current ? h('span', { class: 'chip static' }, 'ты здесь') : null),
           h('div', { class: 'muted' }, s.meaning)))),
       ...more),
   };
@@ -243,15 +248,6 @@ function roadBlock(v: PositionView): HTMLElement | null {
   const m = roadOf(v);
   if (!m) return null;
   const node = (text: string, cls: string): HTMLElement => h('span', { class: `rd-node ${cls}`, 'aria-hidden': 'true' }, text);
-  const cond = (c: RoadCond): HTMLElement =>
-    h('div', { class: `rd-cond${c.done ? ' ok' : ''}` },
-      h('span', { class: 'rd-dot', 'aria-hidden': 'true' }, c.done ? '✓' : ''),
-      h('div', { class: 'rd-cond-main' },
-        h('div', { class: 'rd-cond-row' }, h('span', { class: 'rd-cond-title' }, c.title), c.value ? h('span', { class: 'rd-cond-val' }, c.value) : null),
-        c.ratio !== null && !c.done ? h('span', { class: 'dbar', 'aria-hidden': 'true' }, h('span', { class: 'dfill', style: `width:${Math.round(c.ratio * 100)}%` })) : null,
-        c.hint && !c.done ? h('span', { class: 'rd-cond-hint' }, c.hint) : null,
-      ),
-    );
   const sc = m.next.score;
   const gauge = sc
     ? h('div', { class: `rd-score${sc.done ? ' ok' : ''}` },
@@ -293,6 +289,25 @@ function roadBlock(v: PositionView): HTMLElement | null {
     ),
     // на первой ступени пройденного ещё нет, но деньги в прошлом уже были — вход в историю всё равно нужен
     m.passed ? null : h('a', { class: 'btn link', href: '#/path' }, 'Что было раньше ›'),
+  );
+}
+
+/**
+ * Условие ступени: галочка, название, цифра и полоска. Один компонент на «План» и на «Как дойти» —
+ * раньше «Как дойти» писал то же самое абзацами, и человек не видел, что три условия из четырёх уже закрыты
+ * (жалоба владельца 30.11: «максимально пустая страница, не за что зацепиться глазам»).
+ */
+export function cond(c: RoadCond): HTMLElement {
+  return h('div', { class: `rd-cond${c.done ? ' ok' : ''}` },
+    h('span', { class: 'rd-dot', 'aria-hidden': 'true' }, c.done ? '✓' : ''),
+    h('div', { class: 'rd-cond-main' },
+      // длинное значение («пока не определить — отметь, что…») справа не помещается и рвёт страницу по ширине:
+      // такие уходят отдельной строкой под заголовком, короткие числа остаются справа (D241)
+      h('div', { class: 'rd-cond-row' }, h('span', { class: 'rd-cond-title' }, c.title), c.value && c.value.length <= 18 ? h('span', { class: 'rd-cond-val' }, c.value) : null),
+      c.value && c.value.length > 18 ? h('div', { class: 'rd-cond-long' }, c.value) : null,
+      c.ratio !== null && !c.done ? h('span', { class: 'dbar', 'aria-hidden': 'true' }, h('span', { class: 'dfill', style: `width:${Math.round(c.ratio * 100)}%` })) : null,
+      c.hint && !c.done ? h('span', { class: 'rd-cond-hint' }, c.hint) : null,
+    ),
   );
 }
 
@@ -343,20 +358,67 @@ const termWord = (n: number): string => (n === 12 ? 'год' : n === 24 ? '2 г�
  * «Как дойти» (D217): одна страница вместо «Посчитать путь» и «Как выполнить» (они дублировали друг друга, а «Из А в Б» был отдельным листом).
  * Шаги по порядку: сначала выйти в плюс (пока минус, запас тает), потом запас, для ступени 5 — доля обязательного и сколько откладывать,
  * в конце — что тянет оценку вниз. Числа из `roadHowOf` (`routeTo`, `savingOptions`, `PositionView`) и `reserveRouteParts`; ничего не выдумано.
- * Тот же лист открывается как `a-to-b` (старые ссылки «Набрать запас»).
+ * Раньше тот же лист открывался и как «a-to-b» — псевдоним снят в D246: ссылок на него не вело ниоткуда.
  */
+/**
+ * Сколько денег не хватает по открытому условию — коротко, для крупного числа наверху «Как дойти».
+ * null, когда условие не про деньги (доля дохода, привычка откладывать) — тогда наверху идёт счёт условий.
+ */
+/** «3 месяца», «11 месяцев» — для строки «нынешним темпом». */
+function monthWordRu(n: number): string {
+  const t = n % 100;
+  if (t >= 11 && t <= 14) return 'месяцев';
+  const o = n % 10;
+  return o === 1 ? 'месяц' : o >= 2 && o <= 4 ? 'месяца' : 'месяцев';
+}
+
+function gapOf(v: PositionView, c: RoadCond | undefined, route: ReturnType<typeof routeTo>): string | null {
+  if (!c || c.done) return null;
+  if (c.kind === 'life' && v.l5 && v.flow && v.flow.spending > 0) return approx((v.l5.lifeReserve.need - v.l5.lifeReserve.have) * v.flow.spending);
+  if (c.kind === 'reserve' && route && route.missing > 0) return approx(route.missing);
+  if (c.kind === 'deficit' && v.runway.status === 'deficit' && v.runway.deficit > 0) return `${approx(v.runway.deficit)} в месяц`;
+  return null;
+}
+
 function howSheet(): { title: string; body: HTMLElement } {
   const v = positionNow();
   const st = getState();
   const t = today();
   if (v.status !== 'ok') return { title: 'Как дойти', body: h('div', { class: 'stack' }, ...reserveRouteParts(null, false)) };
   const target = pathTarget(v);
-  const how = roadHowOf(v, target === null ? null : routeTo(st, t, target), savingOptions(st, t));
+  const route = target === null ? null : routeTo(st, t, target);
+  const how = roadHowOf(v, route, savingOptions(st, t));
   const m = roadOf(v);
   const parts: (HTMLElement | null)[] = [];
   let n = 0;
   const stepHead = (title: string): HTMLElement => sub(`Шаг ${++n}. ${title}`);
-  if (m) parts.push(h('p', { class: 'muted' }, `Ты на ступени ${m.current.level} «${m.current.name}». Следующая — «${m.next.name}». Шаги по порядку: следующий имеет смысл, когда сделан предыдущий.`));
+  // D240: сначала — одно, за что цепляется глаз. Раньше экран открывался абзацем серого текста,
+  // а главное число («не хватает 68 тыс») было спрятано внутри предложения в карточке ниже.
+  if (m) {
+    const conds = m.next.conds;
+    const openConds = conds.filter((c) => !c.done);
+    const closed = conds.length - openConds.length;
+    const first = openConds[0];
+    // не хватает денег — показываем сумму: это то, что человек может отложить. Иначе — счёт условий
+    const gap = gapOf(v, first, route);
+    parts.push(
+      hero(
+        `До ступени ${m.next.level} «${m.next.name}»`,
+        gap ?? (conds.length ? `${closed} из ${conds.length}` : 'общая оценка'),
+        gap
+          ? `${first ? `${first.title.toLowerCase()}: ` : ''}${first?.value ?? ''}`
+          : conds.length
+            ? openConds.length
+              ? `условий закрыто. Осталось: ${openConds.map((c) => c.title.toLowerCase()).join(', ')}`
+              : 'условий закрыто — осталась только общая оценка'
+            : 'она растёт сама, когда деньги копятся месяц за месяцем',
+        { extra: conds.length ? h('span', { class: 'hero-bar', 'aria-hidden': 'true' }, h('span', { style: `width:${Math.round((closed / conds.length) * 100)}%` })) : undefined },
+      ),
+    );
+    // все условия сразу, с галочками: человек видит, что уже закрыто, а не только то, что осталось
+    if (conds.length) parts.push(sub(`Условия ступени ${m.next.level}`), h('div', { class: 'rd-conds card' }, ...conds.map(cond)));
+    if (openConds.length) parts.push(h('p', { class: 'muted' }, 'Шаги по порядку: следующий имеет смысл, когда сделан предыдущий.'));
+  }
   const savingsParts = (): void => {
     if (!how.savings.length) return;
     parts.push(
@@ -382,9 +444,20 @@ function howSheet(): { title: string; body: HTMLElement } {
   if (v.level === 4 && v.l5) {
     const c = v.l5;
     const need = v.flow ? v.flow.spending : 0;
-    if (!c.lifeReserve.ok) parts.push(stepHead('Деньги на год обычной жизни'), h('div', { class: 'card stack tight' },
-      h('strong', null, `Сейчас — на ${(Math.floor(c.lifeReserve.have * 10) / 10).toString().replace('.', ',')} мес. обычной жизни, нужно ${c.lifeReserve.need}`),
-      need > 0 ? h('p', null, `Не хватает ${approx((c.lifeReserve.need - c.lifeReserve.have) * need)}. Считается со всеми обычными тратами — ${approx(need)} в месяц, — а не только с необходимыми.`) : null));
+    if (!c.lifeReserve.ok) {
+      // D240: сколько не хватает, уже сказано крупно наверху и в условиях. Здесь — то, чего нигде нет:
+      // за сколько дойдёшь нынешним темпом и что это меняет
+      const gapMoney = need > 0 ? (c.lifeReserve.need - c.lifeReserve.have) * need : 0;
+      const free = v.flow ? v.flow.income - v.flow.spending - v.flow.obligations : 0;
+      const mo = free > 0 && gapMoney > 0 ? Math.ceil(gapMoney / free) : null;
+      parts.push(stepHead('Деньги на год обычной жизни'), h('div', { class: 'card stack tight' },
+        mo !== null
+          ? h('strong', null, `Нынешним темпом — ${mo} ${monthWordRu(mo)}: ${approx(free)} в месяц остаётся после всех трат`)
+          : h('strong', null, 'Пока ничего не остаётся после трат — копить не из чего'),
+        mo !== null ? h('p', null, `Это ${mo >= 12 ? 'долго' : 'близко'}. Быстрее — если тратить меньше или получать больше: ниже видно, где уходит крупнее всего.`) : h('p', null, 'Сначала нужно, чтобы после обычных трат что-то оставалось: ниже видно, где уходит крупнее всего.'),
+        h('p', { class: 'muted' }, `Считается со всеми обычными тратами — ${approx(need)} в месяц, — а не только с необходимыми: ступень 5 про то, чтобы не менять образ жизни.`)));
+      savingsParts();
+    }
     if (!c.essentialShare.ok && c.essentialShare.have !== null) parts.push(stepHead('Обязательное — до половины дохода'), h('div', { class: 'card stack tight' },
       h('strong', null, `Сейчас на обязательное уходит ${pct(c.essentialShare.have)} дохода`),
       h('p', null, `Еда, жильё, связь, дорога и платежи по долгам. Снизить долю можно ростом дохода или меньшими обязательными тратами${(v.flow?.obligations ?? 0) > 0 ? '; когда кончатся платежи по кредитам, доля упадёт сама' : ''}.`)));
@@ -403,8 +476,6 @@ function howSheet(): { title: string; body: HTMLElement } {
   return { title: 'Как дойти', body: h('div', { class: 'stack' }, ...parts) };
 }
 defineSheet('road-how', () => howSheet());
-defineSheet('a-to-b', () => howSheet());
-
 /** Что измеряет каждый показатель и что значит 0 и 100 — простыми словами (аудит UX: «откуда у направления 100?»). */
 const INDICATOR_HINTS: Readonly<Record<string, string>> = {
   N1: 'На сколько месяцев хватит денег без дохода. 100 — запас большой, 0 — почти нет.',
@@ -528,13 +599,6 @@ function spiralBlock(v: PositionView): HTMLElement | null {
   return items.length ? rows(...items) : null;
 }
 
-defineSheet('profile-more', () => {
-  const v = positionNow();
-  if (v.status !== 'ok') return null;
-  const parts = [housingBlock(v), runwayBlock(v)].filter((x): x is HTMLElement => x !== null);
-  if (!parts.length) parts.push(h('p', { class: 'muted' }, 'Жилья и закрытых активов нет, расходы не больше доходов — добавить нечего.'));
-  return { title: 'Подробнее о профиле', body: h('div', { class: 'stack' }, ...parts) };
-});
 
 /** Внизу экрана: «Как посчитано» и подсказка «Как читать экран» (раньше — кнопка 36 px в карточке ступени). */
 function footNote(): HTMLElement {
@@ -545,7 +609,32 @@ export function renderPosition(): HTMLElement {
   const v = positionNow();
   const root = h('div', { class: 'screen' });
   if (v.status === 'no_data') {
-    root.append(h('div', { class: 'card stack' }, h('strong', null, 'Профиль пока не оценить'), h('p', { class: 'muted' }, 'Для оценки нужны операции из MoneyManager.'), h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап')));
+    const st = getState();
+    const m = manualStartOf(st);
+    // D239: ручной старт — ступени нет (она про поведение во времени, а его ещё не было), но показать
+    // то, что известно, можно: иначе человек, честно всё заполнивший, видит тупик с одной кнопкой
+    if (!st.imported && m.ready) {
+      const o = ov();
+      const monthly = add(o.spend.usualMonthly, o.spend.obligationsMonthly);
+      const months = monthly > 0 ? o.capital.gross / monthly : null;
+      root.append(
+        h('div', { class: 'card stack' },
+          h('strong', null, 'Ступень появится с историей'),
+          note('Ступень — про поведение во времени: откладываешь ли, растут ли долги, держится ли запас. По одной сегодняшней картинке этого не видно. Нужно хотя бы три месяца записей в MoneyManager.'),
+          h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап MoneyManager')),
+        sub('Что известно сейчас'),
+        rows([
+          row({ title: 'Всего денег', value: fmt(o.capital.gross) }),
+          row({ title: 'Обычные траты в месяц', sub: 'твоя оценка', value: fmt(o.spend.usualMonthly) }),
+          ...(o.spend.obligationsMonthly > 0 ? [row({ title: 'Обязательные платежи в месяц', value: fmt(o.spend.obligationsMonthly) })] : []),
+          ...(months !== null ? [row({ title: 'Если доход пропадёт', sub: 'денег хватит примерно на', value: `${months < 1 ? '< 1' : Math.floor(months)} мес.` })] : []),
+        ]),
+        h('p', { class: 'muted' }, manualStartNote(m)),
+        h('a', { class: 'btn wide', href: '#/manual' }, 'Уточнить мои числа'),
+      );
+      return root;
+    }
+    root.append(h('div', { class: 'card stack' }, h('strong', null, 'Профиль пока не оценить'), h('p', { class: 'muted' }, 'Для оценки нужны операции из MoneyManager — или заполни своё положение вручную.'), h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап'), h('a', { class: 'btn wide', href: '#/manual' }, 'Заполнить вручную')));
     return root;
   }
   if (v.status === 'needs_rate') {
@@ -580,7 +669,11 @@ export function renderPosition(): HTMLElement {
   // простой режим (D185): жильё, «если доход пропадёт» и независимость — за одной строкой «Подробнее»; тревожные признаки (спираль, просрочки) остаются на виду
   if (isSimpleMode(getState().settings)) {
     if (sp) root.append(sp);
-    root.append(rows(row({ title: 'Подробнее', sub: 'имущество и если ничего не менять', href: sheetHref('profile-more') })));
+    // D246: «Подробнее о профиле» был отдельным адресом с одной точкой входа — теперь это свёрнутый раздел здесь же
+    const more = [housingBlock(v), runwayBlock(v)].filter((x): x is HTMLElement => x !== null);
+    if (more.length) {
+      root.append(h('details', { class: 'fold', 'data-key': 'position:more' }, h('summary', null, 'Подробнее: имущество и если ничего не менять'), h('div', { class: 'stack' }, ...more)));
+    }
     root.append(footNote());
     return root;
   }

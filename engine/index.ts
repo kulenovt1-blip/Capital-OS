@@ -10,6 +10,7 @@ export * from './settings';
 export * from './classify';
 export * from './ledger';
 export * from './obligations';
+export * from './manual-start';
 export * from './state';
 export * from './overview';
 export { importMmbackup, extractDatabase, MM_SCHEMA, categoryDisplayName, categoryName, categoryNameFromIcon } from './import/mmbackup';

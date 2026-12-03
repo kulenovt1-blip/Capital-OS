@@ -3,6 +3,7 @@
  * Все коэффициенты — здесь, с дефолтами. Никаких скрытых констант в расчётах.
  */
 import type { Money } from './money';
+import type { ManualStart } from './manual-start';
 import type { IsoDate } from './date';
 import type { Account } from './types';
 import { DEFAULT_CLASSIFICATION, type ClassificationSettings } from './classify';
@@ -266,10 +267,14 @@ export interface Settings {
   baselineMode?: 'last' | 'no_work';
   /** Категории редких трат, про которые уже сказано «разовая» или «повторяется» (D110). */
   repeatAnswered?: string[];
+  /** id регулярных платежей, про которые человек ответил «это подписка, не кредит» (D235) — больше не спрашиваем. */
+  recurringAnswered?: string[];
   /** Первый запуск (3 шага) пройден или пропущен (D96). */
   firstRunDone?: boolean;
   /** Необязательные настройки расчёта «Положения» v4: возраст и «хочу тратить в месяц». Нет значения — нет ключа. */
   position?: PositionSettings;
+  /** Ручной старт без истории (D239): оценка трат и разбивка по корзинам. Остальное лежит там же, где у всех: деньги — в manualAccounts, доход — в incomeSchedule, платежи — в obligations. */
+  manualStart?: ManualStart;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

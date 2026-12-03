@@ -3,6 +3,7 @@
  * распределение нового поступления и сохранение выбора как назначений целям.
  */
 import { add, mulDiv, sum, ZERO, type Money } from './money';
+import { MANUAL_BASKETS, manualStartOf } from './manual-start';
 import { addMonths, formatDateRu, fullMonthsBefore, monthKey, type IsoDate } from './date';
 import { money, step, type Explanation, type Outcome } from './explain';
 import type { ClassifiedOp, OpClass } from './classify';
@@ -16,6 +17,7 @@ import { compareStrategies, type CompareResult, type StrategyParams, type Strate
 import { simulate, whatIf, compareAlternatives, type ExpenseBaseline, type LifeEvent, type SimDeposit, type SimInput, type SimResult, type WhatIfResult, type AlternativeResult } from './simulate';
 import { baselineWindow, buildOverview, type Overview } from './overview';
 import { SPIKE_SUFFIX, parseSpikeId } from './spikes';
+import { confirmedMonthly, unaskedMonthly } from './lump-groups';
 import { EXTRA_INCOME_ID, LUMPS_SUFFIX, growthAnchor, habitExpenses, hiddenFacts, raiseMonth } from './hidden';
 import type { AppState, Decision } from './state';
 
@@ -110,8 +112,14 @@ export function buildSimInput(state: AppState, today: IsoDate): SimBuild {
   // данные, которые прогноз раньше выбрасывал (D119): учитываются только по ответу человека
   const hf = hiddenFacts(state, today, o);
   for (const l of hf.lumps) {
-    if (state.settings.lumps?.[l.classId] !== true) continue;
-    expenses.push({ key: `${l.classId}${LUMPS_SUFFIX}`, title: `Крупные траты: ${l.label.replace(/^Расход:\s*/, '')} (за 12 мес. сверх обычного месяца)`, monthly: l.extraMonthly, growthBp: state.settings.inflationBp });
+    // D242: считаем подтверждённые траты по одной — у подписки своя цена, а не «всё за год ÷ 12».
+    // Медиана уже сидит в обычных расходах, поэтому сверх неё добавляем только разницу: строка = max(медиана, сумма подтверждённых).
+    const confirmed = confirmedMonthly(l.groups, state.settings.lumps);
+    // медиану вычитаем только в той части, которую не объяснила мелочь: иначе она вычтется дважды
+    const covered = Math.max(0, l.median - unaskedMonthly(l.groups));
+    const extra = (confirmed > 0 ? Math.max(0, confirmed - covered) : state.settings.lumps?.[l.classId] === true ? l.extraMonthly : 0) as Money;
+    if (extra <= 0) continue;
+    expenses.push({ key: `${l.classId}${LUMPS_SUFFIX}`, title: `Крупные траты: ${l.label.replace(/^Расход:\s*/, '')} (сверх обычного месяца)`, monthly: extra, growthBp: state.settings.inflationBp });
   }
   // D175: «своя сумма в год» для всплеска — отдельной строкой «сумма / 12», сам всплеск из прогноза выпал
   for (const [id, a] of Object.entries(state.settings.spikes ?? {})) {
@@ -121,6 +129,22 @@ export function buildSimInput(state: AppState, today: IsoDate): SimBuild {
     expenses.push({ key: `${id}${SPIKE_SUFFIX}`, title: `${label}: ${money(a.annual)} в год (твоя оценка)`, monthly: mulDiv(a.annual, 1, 12), growthBp: state.settings.inflationBp });
   }
   if (hf.installments && state.settings.newInstallments === true) expenses.push(...habitExpenses(hf.installments.avgMonthly, payments, today, state.settings.simulationMonths));
+  // D239: без записей прогноз брал траты из ниоткуда и показывал деньги, растущие вечно. Если человек
+  // сам сказал, сколько уходит, прогноз считает по его числу — и прямо говорит, что это оценка.
+  const manualStart = manualStartOf(state);
+  if (!expenses.length && manualStart.monthlySpend !== null && manualStart.monthlySpend > 0) {
+    const byBasket = state.settings.manualStart?.baskets;
+    if (manualStart.spendFrom === 'baskets' && byBasket) {
+      for (const [key, label] of MANUAL_BASKETS) {
+        const v = byBasket[key];
+        if (!v || v <= 0) continue;
+        expenses.push({ key: `manual:${key}`, title: `${label} (твоя оценка)`, monthly: v, growthBp: state.settings.inflationBp });
+      }
+    } else {
+      expenses.push({ key: 'manual:spend', title: 'Обычные траты (твоя оценка)', monthly: manualStart.monthlySpend, growthBp: state.settings.inflationBp });
+    }
+    warnings.push(step('plan.manual_expenses', `Траты в прогнозе — ${money(manualStart.monthlySpend)} в месяц по твоей оценке, а не по записям. Появится история — прогноз пересчитается по ней`, { level: 'warn', amount: manualStart.monthlySpend }));
+  }
   if (!expenses.length) warnings.push(step('plan.no_expenses', 'Нет размеченных трат — прогноз считает траты нулевыми. Разметь категории в «Разметке»', { level: 'warn' }));
   const instMedian = sum(['E_installment_own', 'E_installment_family'].map((c) => baselineMonthly(ops, today, c as OpClass, state.settings.baselineMonths).median));
   if (instMedian > 0 && !state.obligations.some((x) => x.kind === 'installment')) {

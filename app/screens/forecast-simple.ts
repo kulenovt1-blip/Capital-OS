@@ -3,12 +3,14 @@
  * в месяцах; по строке на цель; «Планирую…» — готовые события и своё событие, каждое можно посчитать и добавить в план.
  * График, таблица и сценарии «Хуже / Лучше» — в «График и сценарии».
  */
-import { NEVER_AVAILABLE, balanceOn, forecastDate, formatDateRu, stepsTo, SAVING_CUT_PCT, cushionFill, expensePart, higherTargets, routeTo, RESERVE_NOTES, ROUTE_DEADLINES, type ReserveTarget, hiddenFacts, previewAnswer, type SanityFinding, planToGoal, reorderGoals, applyRepeatAnswer, buildSimInput, savingOptions, cutEvent, previewBaselineMode, previewEvent, previewIndexed, capitalAt, classRegistry, listOrder, previewRepeat, runWhatIf, sanityCheck, sparseExpenses, type LifeEvent, type LifeEventKind, type Money, type MonthKey, type WhatIfResult } from '../../engine/index';
+import { applyRepeatAnswer, balanceOn, buildSimInput, capitalAt, classRegistry, cushionFill, cutEvent, expensePart, forecastDate, formatDateRu, hiddenFacts, higherTargets, listOrder, manualStartOf, NEVER_AVAILABLE, planToGoal, previewAnswer, previewBaselineMode, previewEvent, previewIndexed, previewRepeat, reorderGoals, RESERVE_NOTES, ROUTE_DEADLINES, routeTo, runWhatIf, sanityCheck, SAVING_CUT_PCT, savingOptions, sparseExpenses, stepsTo, type LifeEvent, type LifeEventKind, type Money, type MonthKey, type ReserveTarget, type SanityFinding, type WhatIfResult } from '../../engine/index';
 import { spikeFacts, ensureNeverClass, tenge, isSimpleMode } from '../../engine';
 import { ask, field, h } from '../dom';
+import { compareBars } from '../viz';
+import type { LumpGroup } from '../../engine/lump-groups';
 import { act, getState, today, update } from '../store';
 import { forecastNow, forecastTraceNow, ov, reserveCtx, verdicts } from '../ctx';
-import { attention, fmt, info, fmtDay, fmtShort, monthGen, monthTo, monthWord, newId, nWord, row, rows, seg, stickyBar, sub } from '../ui';
+import { attention, fmt, fmtDay, fmtShort, info, monthGen, monthTo, monthWord, newId, note, nWord, row, rows, seg, stickyBar, sub } from '../ui';
 import { closeSheet, defineSheet, refresh, sheetHref } from '../main';
 import { explainLink, registerExplain } from '../explain';
 import { HORIZONS, warningItems } from './forecast';
@@ -146,13 +148,22 @@ function hiddenQuestions(found: SanityFinding[]): { nodes: HTMLElement[]; shown:
   if (lumpsF) {
     shown.add(lumpsF);
     const ids = new Set(lumpsF.ref!.split(','));
-    const setL = (id: string, v: boolean) => void act((s) => ({ ...s, settings: { ...s.settings, lumps: { ...(s.settings.lumps ?? {}), [id]: v } } }), v ? 'Крупные траты будут в прогнозе' : 'Крупные траты не повторятся');
-    // по одному вопросу на категорию, а не одна карточка на три
-    for (const l of hf.lumps.filter((x) => ids.has(x.classId))) {
-      nodes.push(card('Крупные траты', `${label(l.label)}: за год ${fmt(l.total)}, а в обычный месяц ${fmt(l.median)}. Крупные траты повторятся?`,
-        pv((s, yes) => ({ ...s, settings: { ...s.settings, lumps: { ...(s.settings.lumps ?? {}), [l.classId]: yes } } })),
-        chips(btn(`Да, +${fmtShort(l.extraMonthly)} в месяц`, () => setL(l.classId, true)), btn('Нет, это было разово', () => setL(l.classId, false))),
-        more('Какие именно', h('p', { class: 'muted' }, l.top.map((t) => `${fmtDay(t.date)} — ${fmt(t.amount)}${t.comment ? ` (${t.comment})` : ''}`).join('; ')))));
+    const setL = (id: string, v: boolean) => void act((s) => ({ ...s, settings: { ...s.settings, lumps: { ...(s.settings.lumps ?? {}), [id]: v } } }), v ? 'Будет в прогнозе' : 'В прогноз не берём');
+    // D242: вопрос на каждую трату со своей суммой, а не один на всю категорию с «всё за год ÷ 12»
+    const everyWord = (g: LumpGroup) =>
+      g.cadence === 'monthly' ? 'раз в месяц' : g.cadence === 'quarterly' ? 'раз в квартал' : g.cadence === 'half' ? 'раз в полгода' : g.cadence === 'yearly' ? 'раз в год' : '';
+    for (const g of hf.lumps.flatMap((x) => x.groups).filter((x) => ids.has(x.id))) {
+      const every = everyWord(g);
+      const was = g.count === 1 ? `${fmt(g.total)} один раз, ${fmtDay(g.last)}` : `${fmt(g.amount)} × ${g.count}, последний ${fmtDay(g.last)}${every ? ` — ${every}` : ''}`;
+      nodes.push(card('Крупные траты', `${g.rest ? `${label(g.classLabel)}: остальное по мелочи` : `${g.title} · ${label(g.classLabel).toLowerCase()}`}`,
+        h('p', { class: 'muted' }, was),
+        pv((st2, yes) => ({ ...st2, settings: { ...st2.settings, lumps: { ...(st2.settings.lumps ?? {}), [g.id]: yes } } })),
+        chips(
+          // у повторяющейся траты сумма точная — её и показываем, без округления до «30 тыс»
+          btn(every ? `Да, ${fmt(g.monthly)} в месяц` : `Будет ещё, ≈ ${fmtShort(g.monthly)} в месяц`, () => setL(g.id, true)),
+          btn(every ? 'Нет, уже не плачу' : 'Нет, это было разово', () => setL(g.id, false)),
+        ),
+        g.dates.length > 1 ? more('Когда платил', h('p', { class: 'muted' }, g.dates.map((d) => fmtDay(d)).join(', '))) : null));
     }
   }
   const spikeF = found.find((x) => x.id === 'spike_unconfirmed' && x.level === 'fail');
@@ -233,8 +244,9 @@ defineSheet('plan-pick', () => ({
 export function renderForecastSimple(_rerender: () => void): HTMLElement {
   const st = getState();
   const root = h('div', { class: 'screen' });
-  if (!st.imported) {
-    root.append(h('div', { class: 'card stack' }, h('strong', null, 'Сначала загрузи бэкап'), h('p', { class: 'muted' }, 'Прогноз строится по твоим тратам и доходам.'), h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап')));
+  if (!st.imported && !manualStartOf(st).ready) {
+    root.append(h('div', { class: 'card stack' }, h('strong', null, 'Нечего прогнозировать'), h('p', { class: 'muted' }, 'Прогноз строится по твоим тратам и доходам: загрузи бэкап или заполни своё положение вручную.'),
+      h('a', { class: 'btn primary wide', href: '#/import' }, 'Загрузить бэкап'), h('a', { class: 'btn wide', href: '#/manual' }, 'Заполнить вручную')));
     return root;
   }
   const { items, missing } = warningItems();
@@ -264,11 +276,22 @@ export function renderForecastSimple(_rerender: () => void): HTMLElement {
       { class: 'hero', 'aria-label': 'Прогноз', 'data-tour': 'fc-hero' },
       h('div', { class: 'label' }, `Через ${word} на руках`),
       h('div', { class: `value${(onHand ?? 0) < 0 ? ' neg' : ''}` }, onHand === null ? '—' : fmtShort(onHand)),
-      h('div', { class: 'subline' }, `сегодня ${fmtShort(ov().spend.onHand)} · без изменений`),
+      h('div', { class: 'subline' }, `на ${formatDateRu(until)}, если жить как сейчас`),
       debtThen > 0 ? h('div', { class: 'subline' }, `долги к ${formatDateRu(until)} — ещё ${fmtShort(debtThen)}, не вычтены`) : null,
       h('a', { class: 'link', href: sheetHref('explain', 'forecast'), style: 'color:inherit;font-weight:800;display:block;margin-top:10px' }, 'Как посчитано ›'),
     ),
   );
+  // D241: «сегодня 764 тыс · через год 1,98 млн» — двумя столбиками в одном масштабе.
+  // Текстом разницу приходилось считать в уме, а это и есть главный вопрос прогноза.
+  {
+    const now = ov().spend.onHand;
+    if (onHand !== null) {
+      const d = onHand - now;
+      root.append(h('div', { class: 'card stack' },
+        compareBars({ left: { label: 'Сегодня', value: now, note: fmtShort(now) }, right: { label: `Через ${word}`, value: onHand, note: fmtShort(onHand) } }),
+        h('p', { class: 'muted center' }, d >= 0 ? `Прибавится ${fmtShort(d as never)}` : `Уйдёт ${fmtShort(Math.abs(d) as never)}`)));
+    }
+  }
   if (sim.gaps.length) root.append(h('div', { class: 'badline' }, `Денег не хватит с ${fmtDay(sim.gaps[0]!.start)}: до ${fmt(sim.gaps[0]!.maxDeficit)}`));
   // ступень по запасу в будущем (аудит UX): вывод одной фразой, график с порогами, честно — что учтено и что нет
   {
@@ -512,8 +535,8 @@ defineSheet('fc-draw', () => {
     body: h(
       'div',
       { class: 'stack' },
-      h('p', null, example),
-      h('p', { class: 'muted' }, 'Отметь цели, из которых можно брать, — в том порядке, в каком готов их тратить: первая отмеченная тратится первой. Это только для прогноза: приложение ничего не переводит и сами цели не меняет.'),
+      note(example),
+      note('Отметь цели, из которых можно брать, — в том порядке, в каком готов их тратить: первая отмеченная тратится первой. Это только для прогноза: приложение ничего не переводит и сами цели не меняет.'),
       rows(
         goals.map((g) => {
           const i = order.indexOf(g.id);
@@ -551,7 +574,7 @@ defineSheet('oneoff-q', (catId) => {
         row({ title: 'Повторяется', sub: 'траты остаются в прогнозе', value: pv.now === null ? '—' : fmtShort(pv.now) }),
         row({ title: 'Разовая', sub: diff !== null && diff > 0 ? `+${fmtShort(diff)} к капиталу` : 'убрать из прогноза', value: pv.ifNever === null ? '—' : fmtShort(pv.ifNever) }),
       ),
-      h('p', { class: 'muted' }, 'Если трата бывает раз в несколько месяцев — выбери «Повторяется»: прогноз берёт среднее за год, но не добавляет её в «обычно уходит». Каждый месяц до даты — в «Данные → Раскладка трат».'),
+      note('Если трата бывает раз в несколько месяцев — выбери «Повторяется»: прогноз берёт среднее за год, но не добавляет её в «обычно уходит». Каждый месяц до даты — в «Данные → Раскладка трат».'),
       h('div', { class: 'chips wrap' },
         h('button', { class: 'btn wide', type: 'button', onclick: () => answer('never') }, 'Разовая — больше не повторится'),
         h('button', { class: 'btn wide', type: 'button', onclick: () => answer('repeat') }, 'Повторяется'),
@@ -631,22 +654,22 @@ defineSheet('save-where', () => {
   const r = savingOptions(getState(), today());
   if (!r) return { title: 'Где можно сэкономить', body: h('p', { class: 'muted' }, 'Нужны траты за полный месяц — загрузи бэкап.') };
   const trend = (x: number | null) => (x === null ? '' : x === 0 ? ' · без изменений за полгода' : ` · за полгода ${x > 0 ? '+' : '−'}${Math.abs(x)} %`);
+  // D240: список «где уходит больше всего» без полосок читался построчно — глаз не видел главного.
+  // Раскладка как у условий ступени: название и выгода в строку, доля полоской во всю ширину под ними.
+  const option = (x: (typeof r.options)[number]): HTMLElement =>
+    h('a', { class: 'sv-row', href: sheetHref('save-cat', x.categoryId) },
+      h('span', { class: 'sv-top' },
+        h('span', { class: 'sv-title' }, x.title),
+        x.cut ? h('span', { class: 'good sv-gain' }, `−${SAVING_CUT_PCT} % → +${fmtShort(x.cut.capitalGain12)}`) : null),
+      h('span', { class: 'dbar', 'aria-hidden': 'true' }, h('span', { class: 'dfill', style: `width:${Math.round(x.share * 100)}%` })),
+      h('span', { class: 'sv-sub' }, `${fmt(x.monthly)} в месяц · ${Math.round(x.share * 100)} % трат${trend(x.trendPct)}`));
   return {
     title: 'Где можно сэкономить',
     body: h(
       'div',
       { class: 'stack' },
       h('p', null, `В среднем за ${nWord(r.months, 'месяц', 'месяца', 'месяцев')} уходит ${fmt(r.total)} в месяц на траты (без рассрочек). Вот на чём больше всего — и что даст, если тратить меньше. Это варианты, выбираешь ты.`),
-      rows(
-        r.options.map((x) =>
-          row({
-            title: x.title,
-            sub: `${fmt(x.monthly)} в месяц · ${Math.round(x.share * 100)} % трат${trend(x.trendPct)}`,
-            value: x.cut ? h('span', { class: 'good' }, `−${SAVING_CUT_PCT} % → +${fmtShort(x.cut.capitalGain12)}`) : undefined,
-            href: sheetHref('save-cat', x.categoryId),
-          }),
-        ),
-      ),
+      h('div', { class: 'card sv-list' }, ...r.options.map(option)),
       h('p', { class: 'muted' }, `Справа — сколько прибавится к капиталу за год, если на этой статье тратить на ${SAVING_CUT_PCT} % меньше. Нажми на статью, чтобы подвигать ползунок.`),
     ),
   };

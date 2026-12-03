@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   autoLabelCategories, emptyState, importMmbackup, mergeAccountSettings, setCategoryClass, exampleGoals, detectInstallments,
-  suggestionToObligation, remainingFromTerm, tenge, type AppState,
+  suggestionToObligation, remainingFromTerm, tenge, makeRecurring, withAssetChoice, type AppState,
 } from '../engine/index';
 import { TODAY as PROFILE_TODAY, SPECS2, build, independenceProfiles, namedProfiles, spiralCase } from '../tests/support/position-profiles';
 
@@ -88,6 +88,44 @@ const POSITION_STATES: Record<string, () => AppState> = {
 
 export const STATES: Record<string, () => AppState> = {
   empty: () => emptyState(),
+  // D239: ручной старт — человек без истории заполнил своё положение сам
+  manual: () => {
+    const s = emptyState();
+    return {
+      ...s,
+      manualAccounts: [
+        { id: 'man-card', title: 'Карта', balance: tenge(250_000), balanceDate: TODAY, liquidity: { kind: 'instant' }, comment: '' },
+        { id: 'man-cash', title: 'Наличные', balance: tenge(30_000), balanceDate: TODAY, liquidity: { kind: 'instant' }, comment: '' },
+      ],
+      settings: {
+        ...s.settings,
+        incomeSchedule: [{ id: 'sal', title: 'Зарплата', dayOfMonth: 5, amount: tenge(200_000), kind: 'work' }],
+        manualStart: { monthlySpend: tenge(120_000), spendConfidence: 'rough', filledAt: TODAY },
+      },
+    };
+  },
+  // D239: ручной старт пустой — первый экран человека без истории
+  'manual-empty': () => emptyState(),
+  // D239: оценка и записи не сошлись — карточка сравнения
+  'manual-vs': () => {
+    const st = configured();
+    return { ...st, settings: { ...st.settings, manualStart: { monthlySpend: tenge(120_000), spendConfidence: 'rough', filledAt: TODAY } } };
+  },
+  // D237: траты без категории — вопрос «это траты или правки баланса?»
+  'no-cats': () => {
+    const st = configured();
+    const ops = st.imported.operations.map((o) => (o.kind === 'expense' ? { ...o, categoryId: null, comment: '' } : o));
+    return { ...st, imported: { ...st.imported, operations: ops } };
+  },
+  // D235: ипотека, заведённая регулярным платежом — вопрос «это кредит?» и строка в связке с жильём
+  'rec-loan': () => {
+    const st = configured();
+    return {
+      ...st,
+      obligations: [...st.obligations, makeRecurring({ id: 'ob-mortgage', title: 'Ипотека', owner: 'self', amount: tenge(70_000), firstDate: '2026-11-20', months: 60 })],
+      manualAccounts: [...st.manualAccounts, withAssetChoice({ id: 'man-flat', title: 'Квартира', balance: tenge(18_000_000), balanceDate: TODAY, liquidity: { kind: 'instant' }, comment: '' }, 'locked')],
+    };
+  },
   imported: () => imported('synthetic.mmbackup'),
   configured,
   // простой режим с данными: «Сегодня» и четыре вкладки (D7)
@@ -109,7 +147,7 @@ export const SCREENS: [string, string][] = [
   ['forecast', '#/forecast'], ['import', '#/import'], ['classes', '#/classes'], ['settings', '#/settings'], ['calc', '#/settings/calc'],
   ['more', '#/more'], ['markup', '#/markup'], ['accounts', '#/accounts'], ['incomes', '#/incomes'], ['debts', '#/debts'],
   ['setup-classes', '#/setup/classes'], ['setup-income', '#/setup/income'], ['setup-obligations', '#/setup/obligations'], ['setup-goals', '#/setup/goals'],
-  ['explain-overview', '#/overview~explain/overview'], ['help', '#/help'], ['data', '#/data'], ['prefs', '#/prefs'],
+  ['explain-overview', '#/overview~explain/overview'], ['help', '#/help'], ['prefs', '#/prefs'],
   ['fc-scenarios', '#/forecast~fc-scenarios'], ['fc-goal', '#/forecast~fc-goal/goal-trip'],
   ['goal-new', '#/goals~goal-new'], ['goal-sheet', '#/goals~goal/goal-trip'], ['goal-fund', '#/goals~goal-fund/goal-trip'], ['goal-edit', '#/goals~goal-edit/goal-trip'],
   ['backup', '#/backup'], ['install', '#/install'], ['rare', '#/rare'], ['advanced', '#/advanced'], ['adv-rules', '#/advanced/rules'], ['adv-params', '#/advanced/params'], ['adv-scenarios', '#/advanced/scenarios'],
@@ -119,7 +157,21 @@ export const SCREENS: [string, string][] = [
   ['baskets', '#/baskets'], ['basket-sheet', '#/baskets~basket/cat-food'], ['cushion', '#/goals~cushion'], ['distribute', '#/goals~distribute'], ['folder-sheet', '#/goals~goal/goal-trip'],
   ['explain-forecast', '#/forecast~explain/forecast'],
   ['path', '#/path'], ['path-month', '#/path~path-month/2026-09-30'], ['pin', '#/prefs~pin'],
-  ['reserve-info', '#/overview~reserve-info'], ['save-where', '#/forecast~save-where'], ['save-cat', '#/forecast~save-cat/cat-food'], ['a-to-b', '#/forecast~a-to-b'], ['to-date', '#/forecast~to-date'], ['cushion-fill', '#/goals~cushion-fill'],
+  ['recurring-loan', '#/debts~recurring-loan/ob-mortgage'], ['manual-flat', '#/accounts~manual/man-flat'],
+  ['markup-uncat', '#/classes/uncategorized'],
+  ['manual', '#/manual'], ['manual-level2', '#/manual/level2'], ['manual-compare', '#/manual/compare'],
+  // D240: листы, которых до 30.11 не видел ни один прогон — 25 из 48. Жалоба владельца пришла ровно с такого
+  // листа («Как дойти»): проверенные экраны выглядели хорошо, непроверенные оказались сплошным текстом
+  ['road-how', '#/position~road-how'], ['ladder', '#/position~ladder'], ['direction', '#/position~direction/N'], ['trust', '#/overview~trust'], ['explain', '#/overview~explain/overview'],
+  ['account', '#/accounts~account/acc-kaspi'],
+  ['goal', '#/goals~goal/goal-trip'], ['goal-status', '#/goals~goal-status/goal-trip'], ['goal-history', '#/goals~goal-history/goal-trip'],
+  ['goal-bind', '#/goals~goal-bind/goal-trip'], ['goal-unfund', '#/goals~goal-unfund/goal-trip'],
+  ['debt-sheet', '#/debts~debt/ob-tag:телефон'],
+  ['income-kind', '#/incomes~income-kind/work'], ['income-kind-new', '#/incomes~income-kind-new'], ['income-new', '#/incomes~income-new'],
+  ['basket-cat', '#/baskets~basket/cat-food'], ['type-sheet', '#/markup~type/cat-food|expense'], ['new-type', '#/markup~new-type'],
+  ['oneoff-q', '#/baskets~oneoff-q/cat-old'], ['plan-sheet', '#/forecast~plan'], ['plan-pick', '#/forecast~plan-pick'],
+  ['fc-draw', '#/forecast~fc-draw'],
+  ['reserve-info', '#/overview~reserve-info'], ['save-where', '#/forecast~save-where'], ['save-cat', '#/forecast~save-cat/cat-food'], ['to-date', '#/forecast~to-date'], ['cushion-fill', '#/goals~cushion-fill'],
   ['plan-job', '#/forecast~plan/job'], ['plan-payoff', '#/forecast~plan/payoff'], ['plan-study', '#/forecast~plan/study'], ['plan-inst', '#/forecast~plan/inst'], ['plan-inst-result', '#/forecast~plan/inst'], ['plan-own', '#/forecast~plan/own'], ['setaside-other', '#/income~setaside-other'], ['arrived-pick', '#/income~arrived-pick'], ['goal-laptop', '#/goals~goal/goal-laptop'],
 ];
 export async function put(page, json: string): Promise<void> {

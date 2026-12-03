@@ -2,7 +2,7 @@
  * Общие вычисления для всех экранов одной отрисовки: «Обзор» движка, шаги настройки, доверие к цифрам.
  * Считается один раз на состояние (состояние неизменяемо — новое на каждое изменение).
  */
-import { baseForecast, baseForecastTrace, buildOverview, reserveNow, positionViewOf, type PositionView, type Reserve, unconfirmedCategories, goalVerdicts, monthsWithoutIncome, setupProgress, setupSteps, type AppState, type GoalVerdict, type Overview, type SetupStep, type SimResult } from '../engine/index';
+import { baseForecast, baseForecastTrace, buildOverview, goalVerdicts, manualStartNote, manualStartOf, monthsWithoutIncome, positionViewOf, reserveNow, setupProgress, setupSteps, type AppState, type GoalVerdict, type Overview, type PositionView, type Reserve, type SetupStep, type SimResult, unconfirmedCategories } from '../engine/index';
 import { getState, today } from './store';
 import { fmtExact, fmtDay, nWord, plural } from './ui';
 
@@ -94,7 +94,14 @@ export interface Trust {
 export function trust(): Trust {
   const o = ov();
   const st = getState();
-  if (!o.hasData) return { level: 'none', label: 'Нет данных', reasons: [{ text: 'Загрузи бэкап MoneyManager', href: '#/import' }], notes: [] };
+  if (!o.hasData) return { level: 'none', label: 'Нет данных', reasons: [{ text: 'Загрузи бэкап MoneyManager или заполни вручную', href: '#/manual' }], notes: [] };
+  // D239: ручной старт — числа держатся на оценке человека, и метка доверия говорит это первой строкой
+  if (!st.imported) {
+    const m = manualStartOf(st);
+    const reasons: TrustReason[] = [{ text: 'Истории трат нет: «обычно уходит» — твоя оценка', href: '#/import' }];
+    for (const l of m.levels.filter((x) => !x.done && x.level > 1)) reasons.push({ text: `${l.title}: ${l.missing.join('; ')}`, href: `#/manual/level${l.level}` });
+    return { level: 'warn', label: 'По твоей оценке', reasons, notes: [{ text: manualStartNote(m), href: '#/manual' }] };
+  }
   const bad = (o.reconcile?.accounts ?? []).filter((a) => a.status !== 'ok');
   const reasons: TrustReason[] = [];
   for (const a of bad) {

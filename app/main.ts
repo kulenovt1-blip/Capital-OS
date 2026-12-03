@@ -59,6 +59,7 @@ export function defineSheet(name: string, build: (arg: string) => SheetView | nu
 const REDIRECTS: Record<string, string> = {
   classes: 'markup',
   'classes/categories': 'markup',
+  'classes/uncategorized': 'markup', // D237: вопрос про траты без категории живёт на «Раскладке трат»
   settings: 'more',
   'settings/money': 'more',
   'settings/accounts': 'accounts',

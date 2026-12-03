@@ -69,7 +69,7 @@ export function renderToday(): HTMLElement {
     pay
       ? h(
           'a',
-          { class: 'act-card', href: sheetHref('payments'), 'data-tour': 'payment' },
+          { class: 'act-card', href: '#/debts', 'data-tour': 'payment' },
           iconBox('calendar'),
           h(
             'div',

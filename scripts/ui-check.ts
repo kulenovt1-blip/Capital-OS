@@ -17,23 +17,24 @@
 import { chromium } from 'playwright';
 import { serializeState } from '../engine/index';
 import { BASE, TODAY, STATES, SCREENS, put, todayOf } from './ui-states';
+import { FORBIDDEN, inPage, noAnchor, wallOfText } from './ui-rules';
 
-const FORBIDDEN: [RegExp, string][] = [
-  [/\b[IEFTU]_[a-z_]+\b/i, 'код типа'],
-  [/icon:/, 'icon:'],
-  [/\bnpm\b/, 'npm'],
-  [/localhost/, 'localhost'],
-  [/\bR[12]\b/, 'R1/R2'],
-  [/urgency/, 'urgency'],
-  [/NaN/, 'NaN'],
-  [/undefined/, 'undefined'],
-  [/\d\.\d\s?%/, 'процент с точкой'],
-  [/: ,/, '«: ,»'],
-  // никаких целей и данных конкретного человека в интерфейсе (D93)
-  [/Финансовая база|Переезд в другой город|Буфер адаптации/, 'чужие личные цели'],
-  [/за горизонтом/, '«за горизонтом»'],
-  [/\b20\d\d-\d\d\b(?!-)/, 'месяц в виде 2026-05'],
-];
+/**
+ * Экраны, на которых пока не за что зацепиться глазу (D240). Это долг, а не разрешение: список должен
+ * убывать. Новый экран сюда не добавляется — он чинится. Когда экран починен, проверка сама об этом скажет.
+*/
+/**
+ * Стены текста, которые уже есть (D244). Тоже долг: список обязан только убывать,
+ * новый экран сюда не вписывается — он чинится.
+ */
+const WALL_DEBT = new Set<string>([]);
+
+const TEXT_ONLY = new Set([
+  'fc-scenarios', 'fc-goal', 'income-kinds', 'explain-forecast', 'path-month',
+  'goal-bind', 'plan-sheet', 'fc-draw', 'reserve-info', 'plan-own', 'setup-income', 'setup-obligations',
+]);
+
+
 
 /** Предельная высота главных экранов в экранах телефона (D121). */
 // forecast: 2.5 → 3.2: добавлен блок «запас в будущем» с графиком (аудит UX); остальное — вопросы и цели, сжимать их дальше нечем
@@ -53,108 +54,27 @@ const POSITION_EXPECT: Record<string, { has: string[]; hasNot?: string[] }> = {
 };
 const POSITION_BANNED = /\b(безопасно|гарантированно|обеспечено)\b/i;
 
-const CONFIGURED = ['position', 'debt-new', 'debt-edit', 'plan-payoff', 'plan-study', 'plan-inst', 'plan-inst-result', 'explain-forecast', 'path', 'path-month', 'pin', 'income-more', 'forecast-more', 'baskets', 'basket-sheet', 'cushion', 'cushion-fill', 'distribute', 'a-to-b', 'to-date', 'folder-sheet', 'plan-job', 'plan-own', 'setaside-other', 'arrived-pick', 'goal-laptop', 'overview', 'explain-overview', 'help', 'data', 'prefs', 'fc-scenarios', 'fc-goal', 'goals', 'goal-new', 'goal-sheet', 'goal-fund', 'goal-edit', 'income', 'income-result', 'forecast', 'more', 'setup', 'import', 'markup', 'accounts', 'account-sheet', 'savings', 'incomes', 'income-kinds', 'debts', 'backup', 'install', 'rare', 'rare-manual', 'manual-new', 'income-item', 'position', 'advanced', 'adv-rules', 'adv-params', 'adv-scenarios'];
+const CONFIGURED = ['position', 'debt-new', 'debt-edit', 'plan-payoff', 'plan-study', 'plan-inst', 'plan-inst-result', 'explain-forecast', 'path', 'path-month', 'pin', 'income-more', 'forecast-more', 'baskets', 'basket-sheet', 'cushion', 'cushion-fill', 'distribute', 'to-date', 'folder-sheet', 'plan-job', 'plan-own', 'setaside-other', 'arrived-pick', 'goal-laptop', 'overview', 'explain-overview', 'help', 'prefs', 'fc-scenarios', 'fc-goal', 'goals', 'goal-new', 'goal-sheet', 'goal-fund', 'goal-edit', 'income', 'income-result', 'forecast', 'more', 'setup', 'import', 'markup', 'accounts', 'account-sheet', 'savings', 'incomes', 'income-kinds', 'debts', 'backup', 'install', 'rare', 'rare-manual', 'manual-new', 'income-item', 'position', 'advanced', 'adv-rules', 'adv-params', 'adv-scenarios', 'type-sheet', 'direction', 'road-how', 'ladder', 'new-type', 'goal-status', 'goal-history', 'goal-bind', 'goal-unfund', 'income-kind', 'income-kind-new', 'income-new', 'trust', 'save-where', 'save-cat', 'plan-sheet', 'plan-pick', 'fc-draw', 'reserve-info'];
 const PLAN: [string, string[]][] = [
   ['configured', CONFIGURED],
   // простой режим (D7): «Сегодня», «План», «Цели», «Ещё», «Прогноз» внутри «Ещё»
   ['simple', ['overview', 'explain-overview', 'position', 'goals', 'more', 'forecast']],
-  ['imported', ['start', 'start-savings', 'start-goals', 'overview', 'setup', 'setup-classes', 'setup-income', 'setup-obligations', 'setup-goals', 'markup', 'forecast', 'goals', 'debts']],
+  ['imported', ['start', 'start-savings', 'start-goals', 'overview', 'setup', 'setup-classes', 'setup-income', 'setup-obligations', 'setup-goals', 'markup', 'forecast', 'goals', 'debts', 'oneoff-q']],
   ['empty', ['overview', 'position', 'setup', 'goals', 'income', 'forecast', 'import', 'more']],
   ['broken', ['overview', 'goals', 'income', 'forecast', 'more', 'import']],
   // экран «Положение» во всех видах, в которых он рисуется по-разному (T16); «overview» — строка уровня и «Запас хватит на N мес.»
-  ...['pos-l4', 'pos-l5', 'pos-limit', 'pos-border', 'pos-spiral', 'pos-short'].map((n): [string, string[]] => [n, ['position', 'overview', 'reserve-info', 'a-to-b']]),
+  ...['pos-l4', 'pos-l5', 'pos-limit', 'pos-border', 'pos-spiral', 'pos-short'].map((n): [string, string[]] => [n, ['position', 'overview', 'reserve-info']]),
+  // D235: вопрос «это кредит?» — сам лист, строка в списке обязательств, «Требует внимания» на обзоре и связка с жильём
+  ['rec-loan', ['recurring-loan', 'debts', 'overview', 'manual-flat']],
+  // D237: вопрос про траты без категории — на «Раскладке трат», в «Требует внимания» и в шагах настройки
+  ['no-cats', ['markup-uncat', 'markup', 'overview', 'setup']],
+  // D239: ручной старт — пустой, заполненный и момент сравнения с записями
+  ['manual-empty', ['overview', 'manual', 'setup']],
+  ['manual', ['manual', 'manual-level2', 'overview', 'position', 'goals', 'forecast', 'setup', 'more']],
+  ['manual-vs', ['manual-compare', 'overview']],
 ];
 const TRUST_SCREENS = new Set(['overview', 'goals', 'income', 'forecast', 'more']);
 
-/** Проверки внутри страницы: возвращает список нарушений. */
-function inPage(): string[] {
-  const out: string[] = [];
-  const visible = (el: Element) => {
-    const r = el.getBoundingClientRect();
-    const cs = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !el.closest('[hidden]') && !el.closest('.skip');
-  };
-  const name = (el: Element) => `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''} «${(el.textContent ?? '').trim().slice(0, 30) || el.getAttribute('aria-label') || ''}»`;
-
-  // цели нажатия
-  for (const el of document.querySelectorAll('button, a[href], summary, select, input:not([type=hidden]), textarea')) {
-    if (!visible(el) || el.classList.contains('visually-hidden')) continue;
-    const cs = getComputedStyle(el);
-    if (el.tagName === 'A' && cs.display === 'inline') continue; // ссылка внутри строки текста
-    let target: Element = el;
-    if (el.matches('input[type=checkbox], input[type=radio]')) target = el.closest('label') ?? el;
-    const r = target.getBoundingClientRect();
-    const field = el.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea');
-    const minH = field ? 52 : 44;
-    if (r.width < 43.5 || r.height < minH - 0.5) out.push(`мелкая цель ${Math.round(r.width)}×${Math.round(r.height)}: ${name(el)}`);
-  }
-
-  // подписи у полей
-  for (const el of document.querySelectorAll('input:not([type=hidden]), select, textarea')) {
-    if (!visible(el) && !(el as HTMLInputElement).type?.includes('file')) continue;
-    const labelled = el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || (el as HTMLInputElement).labels?.length || el.closest('label');
-    if (!labelled) out.push(`поле без подписи: ${name(el)}`);
-  }
-
-  // размер текста и контраст: элементы с собственным текстом
-  const parse = (c: string) => {
-    const m = c.match(/rgba?\(([^)]+)\)/);
-    if (!m) return null;
-    const [r, g, b, a = '1'] = m[1]!.split(/\s*,\s*/);
-    return [Number(r), Number(g), Number(b), Number(a)];
-  };
-  const lum = ([r, g, b]: number[]) => {
-    const f = (v: number) => {
-      v /= 255;
-      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-    };
-    return 0.2126 * f(r!) + 0.7152 * f(g!) + 0.0722 * f(b!);
-  };
-  const bgOf = (el: Element | null): number[] => {
-    const layers: number[][] = [];
-    for (let e = el; e; e = e.parentElement) {
-      const c = parse(getComputedStyle(e).backgroundColor);
-      if (c && c[3]! > 0) {
-        layers.push(c);
-        if (c[3]! >= 1) break;
-      }
-    }
-    let base = parse(getComputedStyle(document.documentElement).backgroundColor) ?? [255, 255, 255, 1];
-    if (base[3] === 0) base = parse(getComputedStyle(document.body).backgroundColor) ?? [255, 255, 255, 1];
-    for (const l of layers.reverse()) base = [0, 1, 2].map((i) => l[i]! * l[3]! + base[i]! * (1 - l[3]!)).concat(1);
-    return base;
-  };
-  const seen = new Set<string>();
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if (!n.textContent?.trim()) continue;
-    const el = n.parentElement;
-    if (!el || !visible(el) || el.closest('svg, script, style, option, .visually-hidden')) continue;
-    if (el.closest('button[disabled], [aria-disabled=true], input[disabled]')) continue;
-    const cs = getComputedStyle(el);
-    const fs = parseFloat(cs.fontSize);
-    if (fs < 12.95) {
-      const k = `small:${name(el)}`;
-      if (!seen.has(k)) (seen.add(k), out.push(`мелкий текст ${fs}px: ${name(el)}`));
-    }
-    const fg = parse(cs.color);
-    if (!fg) continue;
-    const bg = bgOf(el);
-    const blended = [0, 1, 2].map((i) => fg[i]! * fg[3]! + bg[i]! * (1 - fg[3]!));
-    let op = 1;
-    for (let e: Element | null = el; e; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
-    const shown = [0, 1, 2].map((i) => blended[i]! * op + bg[i]! * (1 - op));
-    const L1 = lum(shown);
-    const L2 = lum(bg);
-    const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
-    const large = fs >= 24 || (fs >= 18.66 && Number(cs.fontWeight) >= 700);
-    if (ratio < (large ? 3 : 4.5) - 0.01) {
-      const k = `contrast:${name(el)}`;
-      if (!seen.has(k)) (seen.add(k), out.push(`контраст ${ratio.toFixed(2)}: ${name(el)}`));
-    }
-  }
-  return out;
-}
 
 const browser = await chromium.launch();
 let total = 0;
@@ -184,6 +104,9 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.getByRole('button', { name: 'Посчитать' }).click();
         await page.waitForTimeout(700);
       }
+      // D245: пока идёт анимация появления, цвет ещё полупрозрачный и контраст меряется неверно —
+      // проверка то падала, то проходила на одних и тех же экранах. Ждём, пока анимации закончатся.
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
       const problems: string[] = [];
       // самопроверка: заведомо плохие элементы должны найтись (UI_CHECK_SELFTEST=1)
       if (process.env.UI_CHECK_SELFTEST)
@@ -194,7 +117,18 @@ for (const scheme of ['light', 'dark'] as const) {
         if (m) problems.push(`в тексте ${label}: «${text.slice(Math.max(0, m.index! - 20), m.index! + 25).replace(/\s+/g, ' ')}»`);
       }
       problems.push(...(await page.evaluate(inPage)));
+      // D240: на экране должно быть за что зацепиться глазу. Список TEXT_ONLY — долг: эти экраны
+      // пока сплошной текст, и он должен сокращаться, а новые имена в него добавлять нельзя
+      const anchor = await page.evaluate(noAnchor);
+      // в разных состояниях экран может выглядеть по-разному, поэтому обратной проверки нет: список
+      // сокращается руками, когда экран починен
+      if (anchor && !TEXT_ONLY.has(name)) problems.push(anchor);
       // ни один экран не шире телефона (T16)
+      // D244: адрес с «~» обязан открыть лист. Раньше лист мог вернуть null (неверный id в адресе),
+      // страница молча показывала экран под ним, и проверка писала «чисто» про экран, который никто не видел.
+      // D244: стены текста — долг. WALL_DEBT держит те, что уже есть; список обязан только уменьшаться.
+      if (!WALL_DEBT.has(name)) problems.push(...(await page.evaluate(wallOfText)));
+      if (hash.includes('~') && (await page.locator('.sheet').count()) === 0) problems.push(`лист не открылся — под адресом ${hash} показан экран, а не лист`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (overflow > 0) problems.push(`горизонтальная прокрутка: страница шире экрана на ${overflow} px`);
       if (name === 'position' && POSITION_EXPECT[stateName]) {

@@ -3,7 +3,7 @@
  * Построено по задачам человека, а не по функциям; словарь — те же тексты, что в кнопках ⓘ (один источник).
  * Длинные объяснения живут в «Как посчитано» у самих чисел и в кнопках ⓘ — здесь их не повторяем.
  */
-import { h } from '../dom';
+import { h, richText } from '../dom';
 import { HELP } from '../help-text';
 import { row, rows, sub } from '../ui';
 import { HOW_TO } from '../tours';
@@ -48,7 +48,7 @@ export function renderHelp(): HTMLElement {
       'details',
       { class: 'fold', 'data-key': 'help:dictionary' },
       h('summary', null, `Словарь — что значат слова (${terms.length})`),
-      h('div', { class: 'stack tight' }, terms.map((t) => h('details', { class: 'fold', 'data-key': `help:term:${t.title}` }, h('summary', null, t.title), h('p', null, t.text)))),
+      h('div', { class: 'stack tight' }, terms.map((t) => h('details', { class: 'fold', 'data-key': `help:term:${t.title}` }, h('summary', null, t.title), ...richText(t.text)))),
     ),
   );
 }

@@ -21,6 +21,7 @@ import type { AppState } from './state';
 import type { IncomeScheduleItem } from './settings';
 import type { ExpenseBaseline, SimPayment } from './simulate';
 import { baseForecastTrace } from './simple';
+import { lumpGroups, type LumpGroup } from './lump-groups';
 import { SPIKE_SUFFIX } from './spikes';
 import { capitalInMonths } from './forecast-steps';
 
@@ -68,6 +69,8 @@ export interface LumpsFact {
   extraMonthly: Money;
   /** Самые крупные траты за год — чтобы человек узнал, о чём речь. */
   top: { date: IsoDate; amount: Money; comment: string }[];
+  /** Та же категория, разложенная по отдельным тратам: про каждую спрашиваем своим вопросом (D242). */
+  groups: LumpGroup[];
 }
 
 export interface InstallmentFact {
@@ -142,7 +145,8 @@ export function hiddenFacts(state: AppState, today: IsoDate, o: Overview): Hidde
         .sort((a, b) => (b.op as { amount: Money }).amount - (a.op as { amount: Money }).amount)
         .slice(0, 3)
         .map((x) => ({ date: x.op.date, amount: (x.op as { amount: Money }).amount, comment: (x.op.comment ?? '').split('\n')[0]!.slice(0, 60) }));
-      lumps.push({ classId: c.id, label: c.label, median: med, total, months: months12.length, extraMonthly: extra, top });
+      const groups = lumpGroups(ops, c.id, c.label, from, today, months12.length);
+      lumps.push({ classId: c.id, label: c.label, median: med, total, months: months12.length, extraMonthly: extra, top, groups });
     }
     lumps.sort((a, b) => b.extraMonthly - a.extraMonthly);
   }

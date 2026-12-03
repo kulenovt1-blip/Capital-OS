@@ -5,6 +5,9 @@
 import { daysBetween, fullMonthsBefore, monthKey, type IsoDate } from './date';
 import { buildOverview, type NoticeAction } from './overview';
 import { accountsNeedingReview } from './settings';
+import { uncategorizedFact } from './classify';
+import { manualStartOf } from './manual-start';
+import { plural } from './explain';
 import type { AppState } from './state';
 
 export interface SetupStep {
@@ -27,15 +30,43 @@ export function setupSteps(state: AppState, today: IsoDate): SetupStep[] {
   const steps: SetupStep[] = [];
   const add = (s: SetupStep) => steps.push(s);
 
+  const imported = state.imported !== null;
+  const manual = manualStartOf(state);
   add({
     id: 'import',
-    title: 'Загрузить бэкап MoneyManager',
-    done: o.hasData && !!o.reconcile?.ok,
+    title: imported ? 'Загрузить бэкап MoneyManager' : 'Загрузить бэкап MoneyManager — или заполнить вручную',
+    done: imported ? !!o.reconcile?.ok : manual.ready,
+    // D239: без бэкапа шаг закрывается ручным стартом — иначе человек без истории видел бы «0 из 5» навсегда
     optional: false,
-    why: 'Без бэкапа приложение не знает ни одного счёта и ни одной операции.',
-    status: !o.hasData ? 'данных нет' : o.reconcile?.ok ? 'сверка сошлась' : 'загружен с расхождением',
-    action: { route: 'import', label: !o.hasData ? 'Загрузить' : o.reconcile?.ok ? 'Открыть импорт' : 'Посмотреть' },
+    why: 'Бэкап даёт историю: по ней видно, сколько уходит на самом деле. Пока истории нет, приложение считает по твоей оценке.',
+    status: imported ? (o.reconcile?.ok ? 'сверка сошлась' : 'загружен с расхождением') : manual.ready ? 'заполнено вручную, истории пока нет' : 'данных нет',
+    action: imported ? { route: 'import', label: o.reconcile?.ok ? 'Открыть импорт' : 'Посмотреть' } : { route: 'manual', label: manual.ready ? 'Проверить' : 'Заполнить' },
   });
+  // Без бэкапа шаги про сам бэкап (счета «не учитывать», разметка категорий) смысла не имеют: нечего разметить.
+  // Вместо них — разделы ручного старта, по которым видно, чего ещё не хватает для точности (D239).
+  if (!imported) {
+    for (const l of manual.levels.filter((x) => x.level > 1)) {
+      add({
+        id: l.level === 2 ? 'obligations' : 'goals',
+        title: `Точнее: ${l.title.toLowerCase()}`,
+        done: l.done,
+        optional: true,
+        why: l.gives,
+        status: l.done ? 'заполнено' : l.missing.join('; '),
+        action: { route: 'manual', section: `level${l.level}`, label: 'Заполнить' },
+      });
+    }
+    add({
+      id: 'backup',
+      title: 'Скачать бэкап приложения',
+      done: !!state.lastBackupAt,
+      optional: true,
+      why: 'Настройки и цели хранятся только в этом браузере; очистка браузера — и всё пропадёт.',
+      status: state.lastBackupAt ? `последний ${state.lastBackupAt}` : 'ещё не скачивался',
+      action: { route: 'settings', section: 'backup', label: 'Скачать' },
+    });
+    return steps;
+  }
   const review = state.imported ? accountsNeedingReview(state.settings.accounts, state.imported.accounts) : [];
   add({
     id: 'accounts',
@@ -47,14 +78,22 @@ export function setupSteps(state: AppState, today: IsoDate): SetupStep[] {
     action: { route: 'import', section: 'review', label: 'Ответить' },
   });
   const unclassified = o.classification?.unclassified ?? [];
+  // D237: траты без категории раньше не попадали в этот шаг вовсе, и у человека, который не пользуется
+  // категориями, шаг показывал «всё размечено» при нулевых тратах. Это и была та самая тихая неправда.
+  const uncat = state.imported ? uncategorizedFact(state.imported, state.settings.classification, today) : null;
+  const uncatOpen = uncat !== null && uncat.answer === null;
   add({
     id: 'classes',
     title: 'Разметить категории',
-    done: o.hasData && unclassified.length === 0,
+    done: o.hasData && unclassified.length === 0 && !uncatOpen,
     optional: false,
     why: 'Пока категория не размечена, приложение не знает, трата это, доход, долг или перевод: резерв, свободные деньги и прогноз неточны.',
-    status: unclassified.length ? `не размечено категорий: ${unclassified.length}` : 'всё размечено',
-    action: { route: 'classes', section: 'categories', label: 'Разметить' },
+    status: unclassified.length
+      ? `не размечено категорий: ${unclassified.length}`
+      : uncatOpen
+        ? `категории размечены, но ${uncat.count} ${plural(uncat.count, 'трата', 'траты', 'трат')} без категории — они пока не считаются тратами`
+        : 'всё размечено',
+    action: uncatOpen ? { route: 'classes', section: 'uncategorized', label: 'Ответить' } : { route: 'classes', section: 'categories', label: 'Разметить' },
   });
   add({
     id: 'income',
@@ -128,8 +167,9 @@ export function setupSteps(state: AppState, today: IsoDate): SetupStep[] {
     status: state.lastBackupAt ? `последний ${state.lastBackupAt}${fresh ? '' : ' — больше месяца назад'}` : 'ещё не скачивался',
     action: { route: 'settings', section: 'backup', label: 'Скачать' },
   });
-  // без данных ни один шаг, кроме импорта, не бывает сделан: честный счётчик (D79)
-  if (!o.hasData) for (const s of steps) if (s.id !== 'import') Object.assign(s, { done: false, status: 'после импорта', locked: true });
+  // без данных ни один шаг, кроме импорта, не бывает сделан: честный счётчик (D79).
+  // Ручной старт сюда не попадает: у него свой короткий список шагов выше (D239).
+  if (!o.hasData) for (const st of steps) if (st.id !== 'import') Object.assign(st, { done: false, status: 'после импорта', locked: true });
   return steps;
 }
 

@@ -3,6 +3,7 @@
  * Правила — редактируемая таблица «категория → класс» с уточнениями по тегам и комментарию.
  */
 import { add, ZERO, type Money } from './money';
+import type { IsoDate } from './date';
 import type { Category, ImportedData, Operation } from './types';
 import { categoryName } from './import/mmbackup';
 
@@ -10,6 +11,9 @@ export const INCOME_CLASSES = ['I_work', 'I_benefit', 'I_stipend', 'I_gift', 'I_
 export const EXPENSE_CLASSES = ['E_base', 'E_fun', 'E_family', 'E_health', 'E_edu', 'E_installment_own', 'E_installment_family', 'E_other'] as const;
 export const FINANCING_CLASSES = ['F_lent', 'F_lent_back', 'F_borrowed', 'F_borrowed_back'] as const;
 export const TECH_CLASSES = ['T_transfer', 'T_savings_out', 'T_savings_in', 'T_correction'] as const;
+
+/** Категории, которые приложение не узнало (D104): свой тип «Не проверено», в прогнозе — по среднему, не как регулярные. */
+export const UNCHECKED_CLASS_ID = 'U_E_check' as OpClass;
 
 export type IncomeClass = (typeof INCOME_CLASSES)[number];
 export type ExpenseClass = (typeof EXPENSE_CLASSES)[number];
@@ -94,6 +98,11 @@ export interface ClassificationSettings {
   rules: CategoryRule[];
   /** Теги, которые делают рассрочку «семейной». */
   familyTags: string[];
+  /**
+   * Ответ человека про траты без категории (D237): `correction` — это правки баланса, в траты не идут
+   * (так было всегда); `spending` — обычные траты, идут в «Нужно проверить». Не задано — вопрос ещё не задавали.
+   */
+  uncategorized?: 'correction' | 'spending';
 }
 
 /**
@@ -199,9 +208,27 @@ function refinementMatches(ref: Refinement, op: Operation & { kind: 'income' | '
   return ref.tags !== undefined || ref.tagGroup !== undefined || ref.commentContains !== undefined;
 }
 
+/**
+ * Комментарии, по которым видно именно правку баланса, а не обычную трату: по ним операция без категории
+ * остаётся корректировкой, что бы человек ни ответил про остальные (D237).
+ */
+export const CORRECTION_COMMENT_RE = /размен|корректир|поправк|начальн|нач\.?\s*остат|остаток на|тех\.?\s*остат|сверк|пересчёт|пересчет/i;
+
+/** Операция без категории, которая по комментарию не похожа на правку баланса, — кандидат в обычные траты (D237). */
+export function isUncategorizedSpending(op: Operation): boolean {
+  return op.kind !== 'transfer' && op.categoryId === null && !CORRECTION_COMMENT_RE.test(op.comment);
+}
+
 function classifyOne(op: Operation, ctx: Ctx): ClassifiedOp {
   if (op.kind === 'transfer') return { op, cls: 'T_transfer', reason: 'перевод между своими счетами', ruleIndex: null };
-  if (op.categoryId === null) return { op, cls: 'T_correction', reason: 'операция без категории — корректировка или начальный остаток', ruleIndex: null };
+  if (op.categoryId === null) {
+    // D237: раньше любая операция без категории считалась корректировкой баланса и выпадала из всех чисел.
+    // Это верно для одной-двух правок с понятным комментарием и неверно для человека, который просто не
+    // пользуется категориями: у него все траты превращались в «корректировки», и приложение показывало ноль.
+    if (!isUncategorizedSpending(op)) return { op, cls: 'T_correction', reason: 'без категории, по комментарию — правка баланса', ruleIndex: null };
+    if (ctx.settings.uncategorized === 'spending') return { op, cls: UNCHECKED_CLASS_ID, reason: 'без категории, по ответу человека — обычная трата', ruleIndex: null };
+    return { op, cls: 'T_correction', reason: 'без категории — пока считается правкой баланса, приложение спросит', ruleIndex: null };
+  }
   const cat = ctx.categories.get(op.categoryId);
   if (!cat) return { op, cls: 'UNCLASSIFIED', reason: 'категория не найдена', ruleIndex: null };
   const ri = findRule(op, cat, ctx.settings);
@@ -300,4 +327,42 @@ export function validateClassification(raw: unknown, knownCustom: readonly strin
   }
   if (errors.length) return { ok: false, errors };
   return { ok: true, value: raw as unknown as ClassificationSettings, errors: [] };
+}
+
+// ───────────── траты без категории: спросить, а не решать за человека (D237) ─────────────
+
+/** Сколько операций без категории нужно, чтобы это перестало быть похоже на разовую правку баланса. */
+export const UNCATEGORIZED_ASK_MIN = 3;
+
+export interface UncategorizedFact {
+  /** Сколько трат без категории (и не похожих по комментарию на правку баланса). */
+  count: number;
+  total: Money;
+  /** Доля в числе всех трат, 0–1: по ней видно, привычка это или случай. */
+  share: number;
+  /** Самая поздняя из них. */
+  last: IsoDate;
+  /** Как они считаются сейчас. */
+  answer: 'correction' | 'spending' | null;
+}
+
+/**
+ * Траты без категории — по ним приложение раньше молча решало, что это правки баланса (см. `classifyOne`).
+ * Возвращает `null`, когда таких трат слишком мало, чтобы о чём-то спрашивать.
+ */
+export function uncategorizedFact(data: Pick<ImportedData, 'operations'>, settings: ClassificationSettings, today: IsoDate): UncategorizedFact | null {
+  let count = 0;
+  let total: Money = ZERO;
+  let last = '';
+  let expenses = 0;
+  for (const op of data.operations) {
+    if (op.kind !== 'expense' || op.date > today) continue;
+    expenses++;
+    if (!isUncategorizedSpending(op)) continue;
+    count++;
+    total = add(total, op.amount);
+    if (op.date > last) last = op.date;
+  }
+  if (count < UNCATEGORIZED_ASK_MIN) return null;
+  return { count, total, share: expenses ? count / expenses : 0, last: last as IsoDate, answer: settings.uncategorized ?? null };
 }

@@ -683,10 +683,22 @@ defineSheet('goal', (id) => {
       body: h(
         'div',
         { class: 'stack' },
-        h('div', { class: 'card stack' }, h('strong', null, `${fmt(n.progress)} из ${fmt(g.targetMin)}`), h('div', { class: 'muted' }, `${deadlineText(g)} · целей: ${n.children.length}`)),
+        // D240: у обычной цели полоска есть, у папки её не было — а это то же самое и так же важно
+        h('div', { class: 'card stack' },
+          h('div', { class: 'gh' }, h('strong', null, `${fmt(n.progress)} из ${fmt(g.targetMin)}`), stateTag(n)),
+          h('div', { class: `bar${n.achieved ? ' done' : ''}` }, h('span', { style: `width:${Math.min(100, n.pctPermille / 10)}%` })),
+          h('div', { class: 'muted' }, `${percent(n)} · ${deadlineText(g)} · целей: ${n.children.length}`)),
         rows(
           row({ title: 'Делить поровну', sub: 'деньги для целей без срока — поровну между целями папки, а не по порядку', value: toggle(!!g.splitEqually, (v) => void setSplit(v), 'Делить поровну'), chevron: false }),
-          ...n.children.map((c) => row({ title: c.goal.title, sub: `${fmt(c.progress)} из ${fmt(c.goal.targetMin)}`, href: sheetHref('goal', c.goal.id) })),
+          // у каждой цели в папке — своя полоска: видно, какая отстаёт, не открывая каждую
+          ...n.children.map((c) =>
+            row({
+              title: c.goal.title,
+              sub: h('span', { class: 'stack-tight' },
+                h('span', { class: 'dbar', 'aria-hidden': 'true' }, h('span', { class: 'dfill', style: `width:${Math.min(100, c.pctPermille / 10)}%` })),
+                h('span', null, `${fmt(c.progress)} из ${fmt(c.goal.targetMin)}`)),
+              href: sheetHref('goal', c.goal.id),
+            })),
           row({ title: 'Изменить название и срок', href: sheetHref('goal-edit', g.id) }),
         ),
         del.ok
@@ -715,6 +727,8 @@ defineSheet('goal', (id) => {
       rows(
         open ? row({ title: 'Отложить на цель', sub: 'из денег, которые уже на счёте', href: sheetHref('goal-fund', g.id) }) : null,
         funded ? row({ title: 'Снять или перенести', href: sheetHref('goal-unfund', g.id) }) : null,
+        // D246: «Успеть к дате» был построен, но ссылки на него не вело ниоткуда — его место здесь, у цели
+        open ? row({ title: 'Успею к нужной дате?', sub: 'подставить свой срок и посмотреть', href: sheetHref('to-date', g.id) }) : null,
         row({ title: 'Изменить', href: sheetHref('goal-edit', g.id) }),
         row({ title: bound ? 'Счёт привязан целиком' : 'Привязать счёт целиком', href: sheetHref('goal-bind', g.id) }),
         row({ title: 'Статус', value: STATUS_LABELS[g.status], href: sheetHref('goal-status', g.id) }),

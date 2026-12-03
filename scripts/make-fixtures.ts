@@ -8,21 +8,12 @@ import { Database } from 'bun:sqlite';
 import { mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeZip, concat } from '../tests/support/zip-writer';
+// запись бэкапа MoneyManager — общий модуль с scripts/fuzz-backups.ts, чтобы формат был в одном месте
+import { packMmbackup, prng, writeMoneyManagerDb } from '../tests/support/mmbackup-writer';
 
 const ROOT = join(import.meta.dir, '..', 'tests', 'fixtures');
 const SQL_DIR = join(ROOT, 'sqlite');
 mkdirSync(SQL_DIR, { recursive: true });
-
-function prng(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function freshDb(path: string): Database {
   if (existsSync(path)) rmSync(path);
@@ -201,67 +192,6 @@ function buildSynthetic() {
   return { accounts, cats, tags, tx, tr };
 }
 
-function writeMoneyManagerDb(path: string, data: ReturnType<typeof buildSynthetic>, breakBalance = false) {
-  const db = freshDb(path);
-  db.run(`CREATE TABLE account (uid TEXT PRIMARY KEY, title TEXT, currencyCode TEXT, ignoreInBalance INTEGER, isArchived INTEGER, isRemoved INTEGER, color INTEGER)`);
-  db.run(`CREATE TABLE account_balance (uid TEXT PRIMARY KEY, value INTEGER)`);
-  db.run(`CREATE TABLE category (uid TEXT PRIMARY KEY, title TEXT, type TEXT, icon TEXT, isRemoved INTEGER)`);
-  db.run(`CREATE TABLE tag (uid TEXT PRIMARY KEY, name TEXT)`);
-  db.run(`CREATE TABLE "transaction" (uid TEXT PRIMARY KEY, type TEXT, amount INTEGER, amountInDefaultCurrency INTEGER, date TEXT, comment TEXT, isRemoved INTEGER, createdAt INTEGER)`);
-  db.run(`CREATE TABLE transfer (uid TEXT PRIMARY KEY, fromAmount INTEGER, toAmount INTEGER, date TEXT, comment TEXT, isRemoved INTEGER)`);
-  db.run(`CREATE TABLE sync_link (id INTEGER PRIMARY KEY AUTOINCREMENT, entityType TEXT, entityUid TEXT, otherType TEXT, otherUid TEXT, isRemoved INTEGER)`);
-  db.run(`CREATE TABLE android_metadata (locale TEXT)`);
-  db.run(`INSERT INTO android_metadata VALUES ('ru_RU')`);
-  db.transaction(() => {
-    for (const a of data.accounts) db.run('INSERT INTO account VALUES (?,?,?,?,?,?,?)', [a.uid, a.title, a.currencyCode, a.ignoreInBalance, a.isArchived, a.isRemoved, 0]);
-    for (const [uid, title, type, icon] of data.cats) db.run('INSERT INTO category VALUES (?,?,?,?,?)', [uid, title, type, icon, uid === 'cat-old' ? 1 : 0]);
-    for (const [uid, name] of data.tags) db.run('INSERT INTO tag VALUES (?,?)', [uid, name]);
-    const link = (et: string, eu: string, ot: string, ou: string, rm = 0) => db.run('INSERT INTO sync_link(entityType, entityUid, otherType, otherUid, isRemoved) VALUES (?,?,?,?,?)', [et, eu, ot, ou, rm]);
-    for (const t of data.tx) {
-      db.run('INSERT INTO "transaction" VALUES (?,?,?,?,?,?,?,?)', [t.uid, t.type, t.amount, t.amount, t.date, t.comment, t.isRemoved, 1700000000]);
-      link('Transaction', t.uid, 'Account', t.account);
-      if (t.category) link('Transaction', t.uid, 'Category', t.category);
-      for (const tg of t.tags ?? []) link('Transaction', t.uid, 'Tag', tg);
-    }
-    // удалённая связь: тег, который был снят с операции
-    const someFood = data.tx.find((t) => t.category === 'cat-food' && !t.isRemoved)!;
-    link('Transaction', someFood.uid, 'Tag', 'tag-mom', 1);
-    for (const t of data.tr) {
-      db.run('INSERT INTO transfer VALUES (?,?,?,?,?,?)', [t.uid, t.fromAmount, t.toAmount, t.date, t.comment, t.isRemoved]);
-      link('Transfer', t.uid, 'FromAccount', t.from);
-      link('Transfer', t.uid, 'ToAccount', t.to);
-    }
-  })();
-  // Эталонные балансы: независимый расчёт средствами SQL (не кодом движка)
-  const balances = db
-    .query(
-      `SELECT a.uid AS uid,
-        COALESCE((SELECT SUM(CASE t.type WHEN 'Income' THEN t.amountInDefaultCurrency ELSE -t.amountInDefaultCurrency END)
-                  FROM "transaction" t JOIN sync_link l ON l.entityType='Transaction' AND l.entityUid=t.uid AND l.otherType='Account' AND l.isRemoved=0
-                  WHERE l.otherUid=a.uid AND t.isRemoved=0), 0)
-      - COALESCE((SELECT SUM(tr.fromAmount) FROM transfer tr JOIN sync_link l ON l.entityType='Transfer' AND l.entityUid=tr.uid AND l.otherType='FromAccount' AND l.isRemoved=0
-                  WHERE l.otherUid=a.uid AND tr.isRemoved=0), 0)
-      + COALESCE((SELECT SUM(COALESCE(tr.toAmount, tr.fromAmount)) FROM transfer tr JOIN sync_link l ON l.entityType='Transfer' AND l.entityUid=tr.uid AND l.otherType='ToAccount' AND l.isRemoved=0
-                  WHERE l.otherUid=a.uid AND tr.isRemoved=0), 0) AS value
-      FROM account a WHERE a.isRemoved = 0`,
-    )
-    .all() as { uid: string; value: number }[];
-  for (const b of balances) {
-    const v = breakBalance && b.uid === 'acc-kaspi' ? b.value + 1 : b.value;
-    db.run('INSERT INTO account_balance VALUES (?,?)', [b.uid, v]);
-  }
-  db.close();
-  return Object.fromEntries(balances.map((b) => [b.uid, breakBalance && b.uid === 'acc-kaspi' ? b.value + 1 : b.value]));
-}
-
-function packMmbackup(dbPath: string, outPath: string) {
-  const prefix = new Uint8Array([0x4d, 0x4d, 0x42, 0x4b, 0x00, 0x02, 0x00, 0x01]); // 8 байт, как в реальном файле
-  const zip = writeZip([
-    { name: 'MyFinance.db', data: new Uint8Array(readFileSync(dbPath)) },
-    { name: 'settings.json', data: new TextEncoder().encode('{"currency":"KZT"}'), method: 0 },
-  ]);
-  writeFileSync(outPath, concat(prefix, zip));
-}
 
 makeBasic();
 makeBig('smallpage', 512, 1500, 200);
