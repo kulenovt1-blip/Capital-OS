@@ -4,7 +4,7 @@
  * пояснение — одна серая строка там, где оно реально помогает, остальное — в ⓘ.
  */
 import {
-  DEFAULT_CLASSIFICATION, INCOME_KIND_HINTS, INCOME_PATTERN_LABELS, PROPERTY_TITLE_RE, accountsNeedingReview, classRegistry, createIncomeKind, deleteIncomeKind,
+  DEFAULT_CLASSIFICATION, INCOME_KIND_HINTS, addDays, INCOME_PATTERN_LABELS, PROPERTY_TITLE_RE, accountsNeedingReview, classRegistry, createIncomeKind, deleteIncomeKind,
   convertRecurringToLoan, emptyState, incomeKindDefaults, incomeKindPreview, incomeKindRegistry, kindBehavior, loanLikeRecurring, makeInstallment, makeRecurring, reviseObligation, OBLIGATION_TITLE_MAX, parseState, remainingFromLastDate, remainingFromTerm,
   serializeState, suggestionToObligation, tenge, updateIncomeKind, validateAdjustment, validateClassification, validateIncomeItem, validateObligation,
   type AccountSettings, type AppState, type CategoryRule, type IncomeKind, type IncomeKindDef, type IncomePattern, type InstallmentSuggestion, type Liquidity, type ManualAccount,
@@ -550,6 +550,9 @@ const OB_KIND: Record<Obligation['kind'], string> = { installment: 'рассро
  * Строкой «рассрочка · следующий 05.11 · 30 285 ₸» не было видно ни конца, ни пройденного пути —
  * владелец не смог разобраться со своей ипотекой именно поэтому.
  */
+/** Первый платёж дальше этого срока при нулевой оплате — повод спросить: обычно это опечатка в годе (D249). */
+const FAR_OFF_DAYS = 45;
+
 function debtCard(ob: Obligation, o: Overview, ask: boolean): HTMLElement {
   const status = o.obligations.find((x) => x.obligation.id === ob.id);
   const next = status?.effectiveUpcoming[0];
@@ -565,16 +568,21 @@ function debtCard(ob: Obligation, o: Overview, ask: boolean): HTMLElement {
       h('div', { class: 'muted' }, 'Это кредит? Остаток не учтён в долгах ›'));
   }
   const body: (HTMLElement | null)[] = [head];
+  const start = ob.schedule[0]?.date;
+  // D249: 0 платежей и график, который начинается через год, — это почти всегда опечатка в дате.
+  // Пока она не исправлена, платежи не входят ни в «не хватает», ни в прогноз, и нигде об этом не сказано.
+  const farOff = done === 0 && !!start && start > addDays(today(), FAR_OFF_DAYS) && remaining > 0;
   if (total > 1) {
     body.push(dayStrip({
       done, total,
-      left: done ? `прошло ${done}` : 'начало',
+      left: done ? `прошло ${done}` : start ? `с ${fmtDate(start)}` : 'начало',
       mid: left ? `осталось ${left}` : 'всё выплачено',
       right: last(status?.effectiveUpcoming)?.date ? fmtDate(last(status!.effectiveUpcoming)!.date) : 'конец',
     }));
   }
   body.push(h('div', { class: 'muted' }, next ? `Следующий платёж ${fmtDate(next.date)} · ${fmt(next.amount)}` : 'Платежей больше нет'));
-  return h('a', { class: 'card stack', href: sheetHref('debt', ob.id) }, ...body);
+  if (farOff) body.push(h('div', { class: 'rd-warn' }, h('strong', null, `Первый платёж только ${fmtDate(start!)}`), h('div', null, 'Платишь уже сейчас? Поправь дату — пока эти платежи не входят в прогноз.')));
+  return h('a', { class: `card stack${farOff ? ' warn' : ''}`, href: sheetHref('debt', ob.id) }, ...body);
 }
 
 const last = <T,>(a: readonly T[] | undefined): T | undefined => (a && a.length ? a[a.length - 1] : undefined);
@@ -748,14 +756,37 @@ defineSheet('debt-new', () => {
   };
   kind.addEventListener('change', sync);
   const err = h('div');
+  // D249: форма молча принимала дату последнего платежа вместо следующего — и собирала график на годы вперёд.
+  // Теперь под полями видно, что из введённого получилось: сколько платежей и с какого по какое число.
+  const firstIn = h('input', { name: 'first', type: 'date', value: today() }) as HTMLInputElement;
+  const preview = h('div', { class: 'rd-warn', hidden: true });
+  const drawPreview = () => {
+    const pay = readMoney(form, 'payment');
+    const rem = readMoney(form, 'remaining');
+    const k = readStr(form, 'kind') as Obligation['kind'];
+    if (k === 'recurring' || !pay || pay <= 0 || !rem || rem <= 0 || !firstIn.value) return void (preview.hidden = true);
+    let sch: Obligation['schedule'];
+    try {
+      sch = makeInstallment({ id: 'preview', title: 'x', owner: 'self', kind: k, remaining: rem, remainingAsOf: readStr(form, 'asOf') || today(), payment: pay, firstDate: firstIn.value }).schedule;
+    } catch {
+      return void (preview.hidden = true);
+    }
+    const far = firstIn.value > addDays(today(), FAR_OFF_DAYS);
+    preview.hidden = false;
+    preview.classList.toggle('t-bad', far);
+    const lines: HTMLElement[] = [h('strong', null, `${nWord(sch.length, 'платёж', 'платежа', 'платежей')} · с ${fmtDate(sch[0]!.date)} по ${fmtDate(sch[sch.length - 1]!.date)}`)];
+    if (far) lines.push(h('div', null, 'Это дата последнего платежа? Нужна дата следующего — иначе платежи не войдут в прогноз.'));
+    preview.replaceChildren(...lines);
+  };
   const form = h(
     'form',
     { class: 'stack', id: 'debt-new-form' },
     field('Что это', kind),
     field('Название', h('input', { name: 'title', required: true, placeholder: 'Рассрочка за телефон', autocomplete: 'off' })),
     remField,
-    h('div', { class: 'grid-form' }, field('Платёж в месяц, ₸', moneyInput('payment')), field('Ближайший платёж', h('input', { name: 'first', type: 'date', value: today() }))),
+    h('div', { class: 'grid-form' }, field('Платёж в месяц, ₸', moneyInput('payment')), field('Дата следующего платежа', firstIn, 'не последнего: обычно это ближайшие дни или следующий месяц')),
     monthsField,
+    preview,
     h(
       'details',
       { class: 'fold', 'data-key': 'debt-new:more' },
@@ -773,6 +804,9 @@ defineSheet('debt-new', () => {
     err,
   );
   sync();
+  form.addEventListener('input', drawPreview);
+  form.addEventListener('change', drawPreview);
+  queueMicrotask(drawPreview);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const k = readStr(form, 'kind') as Obligation['kind'];

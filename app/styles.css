@@ -1159,3 +1159,9 @@ a.goals-in-money, a.goals-in-money * { text-decoration: none; }
 /* короткие шаги инструкции: номер слева, жирным — то, что нажимать (D245) */
 .steps-mini { margin: 0 0 10px; padding-left: 22px; display: flex; flex-direction: column; gap: 7px; }
 .steps-mini li { font-size: calc(14px * var(--fz)); line-height: 1.45; }
+
+/* D249: заметный, но не пугающий блок внутри карточки или формы — просчёт графика и предупреждение о дате. */
+.rd-warn { background: var(--warn-tint); color: var(--on-warn-tint); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; font-size: calc(14px * var(--fz)); }
+.rd-warn strong { font-size: calc(15px * var(--fz)); }
+.rd-warn.t-bad { background: var(--bad-tint); color: var(--on-bad-tint); }
+.card.warn { border-color: var(--warn-line); }

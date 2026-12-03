@@ -6,11 +6,11 @@ import {
   STATUS_LABELS, assignMoney, withoutAuto, baseForecast, cushionFill, deleteGoal, buildGoalsView, changeStatus, createGoal, distributeSavings, exampleGoals, goalShifts, moveFunding, nextOrder, reorderGoals,
   starterGoals, unassignedSavings, updateGoal, withdrawMoney,
   L3_RESERVE_MONTHS, L4_RESERVE_MONTHS, routeTo, type ReserveTarget,
-  type Goal, type GoalNode, type GoalStatus, type GoalsView, type Flexibility, type Money,
+  type Goal, type GoalNode, type GoalStatus, type GoalsView, type Flexibility, type Money, type TargetRule,
 } from '../../engine/index';
 import { append, ask, confirmButton, field, h, toast } from '../dom';
 import { act, getState, today, update } from '../store';
-import { chip, errorsBox, fmt, fmtDate, fmtShort, info, monthTo, monthWord, toggle, moneyInput, newId, pct, readMoney, readStr, row, rows, seg, stickyBar, sub } from '../ui';
+import { chip, errorsBox, fmt, fmtDate, fmtShort, info, monthTo, monthWord, nWord, toggle, moneyInput, newId, pct, readMoney, readStr, row, rows, seg, stickyBar, sub } from '../ui';
 import { closeSheet, defineSheet, openSheet, refresh, sheetHref } from '../main';
 import { explainLink, registerExplain } from '../explain';
 import { forecastNow, ov, positionNow, verdicts } from '../ctx';
@@ -901,7 +901,14 @@ defineSheet('goal-bind', (id) => {
 const FIELD_LABELS: Record<string, string> = {
   created: 'создана', title: 'название', role: 'шаблон', targetMin: 'сумма', targetComfort: 'комфортная сумма', deadline: 'срок', desiredDate: 'желаемая дата',
   flexibility: 'гибкость срока', importance: 'важность', minMonthlyFunding: 'взнос в месяц', parentId: 'часть цели', why: 'зачем', doneCriteria: 'когда выполнена', status: 'статус', unconfirmed: 'сумма подтверждена',
+  targetRule: 'правило суммы', horizon: 'горизонт', order: 'место в списке', folder: 'папка', splitEqually: 'делить поровну', dependsOn: 'зависит от', competesWith: 'спорит с',
 };
+
+/** «6 мес. базовых расходов» — правило суммы словами: в истории оно иначе печаталось как [object Object]. */
+function ruleWord(r: TargetRule, fallbackMonths: number): string {
+  const m = r.months ?? fallbackMonths;
+  return `${nWord(m, 'месяц', 'месяца', 'месяцев')} ${r.basis === 'all' ? 'всех расходов' : 'базовых расходов'}`;
+}
 
 defineSheet('goal-history', (id) => {
   const v = view();
@@ -909,7 +916,19 @@ defineSheet('goal-history', (id) => {
   const g = st.goals.find((x) => x.id === id);
   if (!g) return null;
   const accTitle = (a: string) => v.allAccounts.find((x) => x.accountId === a)?.title ?? a;
-  const show = (x: unknown) => (x === null || x === undefined || x === '' ? '—' : typeof x === 'number' && x > 1000 ? fmt(x as Money) : String(x));
+  const months = st.settings.reserveMonths;
+  const show = (x: unknown): string => {
+    if (x === null || x === undefined || x === '') return '—';
+    if (typeof x === 'number') return x > 1000 ? fmt(x as Money) : String(x);
+    if (typeof x === 'boolean') return x ? 'да' : 'нет';
+    if (Array.isArray(x)) return x.length ? x.map((y) => show(y)).join(', ') : '—';
+    if (typeof x === 'object') {
+      const r = x as Partial<TargetRule>;
+      if (r.kind === 'months_of_base') return ruleWord(r as TargetRule, months);
+      return Object.entries(x as Record<string, unknown>).map(([k, v]) => `${FIELD_LABELS[k] ?? k}: ${show(v)}`).join(', ');
+    }
+    return String(x);
+  };
   const items = [
     ...g.history.map((x) => ({ date: x.date, title: x.field === 'created' ? 'Создана' : `${FIELD_LABELS[x.field] ?? x.field}: ${show(x.from)} → ${show(x.to)}`, sub: x.field === 'created' ? '' : x.reason })),
     ...st.fundings.filter((f) => f.goalId === id).map((f) => ({ date: f.date, title: `${f.amount > 0 ? 'Отложено' : 'Снято'} ${fmt((f.amount > 0 ? f.amount : -f.amount) as Money)}`, sub: `${accTitle(f.accountId)} · ${f.decisionId ? 'по распределению дохода' : 'вручную'}` })),
