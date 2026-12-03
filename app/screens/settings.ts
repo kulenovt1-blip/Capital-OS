@@ -838,11 +838,49 @@ defineSheet('debt-new', () => {
   return { title: 'Добавить вручную', body: form, bar: stickyBar(null, h('button', { class: 'btn primary', type: 'submit', form: 'debt-new-form' }, 'Добавить')) };
 });
 
-/** Находки автозаполнения: карточка на каждую рассрочку из операций (D67). */
+/**
+ * Находки автозаполнения: карточка на каждую рассрочку из операций (D67).
+ *
+ * D254: у мамы владельца в категории «Кредиты» лежат платежи по четырём разным долгам, и находки разошлись
+ * по суммам — семь карточек с одинаковым заголовком, одинаковым днём и припиской «платёж пока один».
+ * Семь развёрнутых форм по пять полей на экране, где нечего заводить: по одному платежу рассрочку не построить.
+ * Такие находки собираются в одну свёрнутую строку на категорию, карточку с формой получают только те,
+ * где платёж повторился хотя бы дважды, — то есть где действительно виден график.
+ */
 export function suggestionsBlock(st: AppState, o: Overview): HTMLElement | null {
   const list = o.installments.suggestions;
   if (!list.length) return null;
-  return h('div', { class: 'stack suggest-list' }, sub(`Найдено в операциях: ${list.length}`, info('installmentDetect')), ...list.map((s) => suggestionCard(st, s)));
+  const strong = list.filter((s) => s.count > 1);
+  const weak = list.filter((s) => s.count === 1);
+  const byCat = new Map<string, InstallmentSuggestion[]>();
+  for (const s of weak) {
+    const cat = s.key.startsWith('cat:') ? s.key.slice(4, s.key.lastIndexOf(':')) : s.title;
+    byCat.set(cat, [...(byCat.get(cat) ?? []), s]);
+  }
+  const n = strong.length + byCat.size;
+  return h('div', { class: 'stack suggest-list' },
+    sub(`Найдено в операциях: ${n}`, info('installmentDetect')),
+    ...strong.map((x) => suggestionCard(st, x)),
+    ...[...byCat].map(([cat, xs]) => (xs.length === 1 ? suggestionCard(st, xs[0]!) : singlePayments(st, cat, xs))));
+}
+
+/** Ключ находки — `cat:<id категории>:<сумма>`; название берём у самой категории, а не из заголовка находки (там уже подставлена сумма). */
+function suggestCatName(st: AppState, key: string): string {
+  const id = key.startsWith('cat:') ? key.slice(4, key.lastIndexOf(':')) : '';
+  const c = (st.imported?.categories ?? []).find((x) => x.id === id);
+  return c ? catName(c) : 'Эта категория';
+}
+
+/** Несколько разовых платежей из одной категории — одной строкой: что нашлось и два действия на всю пачку. */
+function singlePayments(st: AppState, key: string, xs: readonly InstallmentSuggestion[]): HTMLElement {
+  const cat = suggestCatName(st, xs[0]?.key ?? '');
+  const sums = [...xs].sort((a, b) => Number(b.payment) - Number(a.payment)).map((x) => fmt(x.payment)).join(', ');
+  const dismissAll = () => act((x) => xs.reduce((acc, s) => dismiss(s.key)(acc), x), `«${cat}»: больше не предложу заводить рассрочки отсюда`);
+  return h('details', { class: 'fold', 'data-key': `suggest:single:${key}` },
+    h('summary', null, `«${cat}» · ${nWord(xs.length, 'платёж', 'платежа', 'платежей')} разного размера, каждый по одному разу`),
+    h('div', { class: 'stack' },
+      note(`В категории «${cat}» встретились суммы: ${sums}. Каждая — один раз, поэтому понять по ним график нельзя: это могут быть платежи по уже заведённым долгам, а могут быть разовые переводы.`),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: dismissAll }, 'Это не рассрочки'))));
 }
 
 function suggestionCard(st: AppState, s: InstallmentSuggestion): HTMLElement {
