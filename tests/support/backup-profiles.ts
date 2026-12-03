@@ -205,7 +205,7 @@ export const PROFILES: Profile[] = [
     // D257: длинный хвост — траты размазаны по десятку категорий, ни одна не главная. На такой форме
     // «Раскладка трат» сливала хвост в «остальное», и оно становилось самым большим куском диаграммы.
     id: 'long-tail',
-    what: 'долгий учёт: 30 своих категорий за два года, ни одна не главная',
+    what: 'долгий плотный учёт: 30 своих категорий за два года, ~70 операций в месяц, ни одна не главная',
     build: () => {
       const b = start(['kaspi', 'cash'], 41);
       opening(b, 'acc-kaspi', 200_000);
@@ -213,8 +213,9 @@ export const PROFILES: Profile[] = [
       const own: MmCat[] = Array.from({ length: 30 }, (_, i) => [`cat-own-${i}`, `Своя ${i + 1}`, 'Expense', 'ic_other']);
       for (const m of monthsBetween('2024-11', '2026-11')) {
         b.add({ type: 'Income', amount: 300_000_00, date: d(m, 5), account: 'acc-kaspi', category: 'cat-salary' });
+        // плотность как у человека, который записывает каждую покупку: около сотни операций в месяц
         own.forEach((c, i) => {
-          if (b.r() < 0.75) b.add({ type: 'Expense', amount: b.money(2000, 14000), date: d(m, 1 + (i % 27)), account: b.r() < 0.8 ? 'acc-kaspi' : 'acc-cash', category: c[0] });
+          for (let k = 0; k < 3; k++) if (b.r() < 0.8) b.add({ type: 'Expense', amount: b.money(500, 14000), date: d(m, 1 + ((i * 3 + k * 7) % 27)), account: b.r() < 0.8 ? 'acc-kaspi' : 'acc-cash', category: c[0] });
         });
       }
       return b.data([...CATS, ...own]);

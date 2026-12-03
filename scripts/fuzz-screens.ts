@@ -67,6 +67,11 @@ async function walk(id: string, json: string, today: string): Promise<void> {
       await page.goto(`${BASE}/?today=${today}${hash}`);
       await page.reload();
       await page.waitForTimeout(300);
+      // D257: модалка «Что нового» появляется позже первой паузы, и замер попадал в середину анимации:
+      // кнопка 36 px мерилась как 33 (масштаб 0,92), а контраст выходил 1.00. Ждём дважды — до и после.
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+      await page.waitForTimeout(250);
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
       const found: string[] = [];
       const text = await page.evaluate(() => document.body.innerText);
       for (const [re, label] of FORBIDDEN) {
