@@ -17,7 +17,7 @@
 import { chromium } from 'playwright';
 import { serializeState } from '../engine/index';
 import { BASE, TODAY, STATES, SCREENS, put, todayOf } from './ui-states';
-import { FORBIDDEN, inPage, noAnchor, wallOfText } from './ui-rules';
+import { FORBIDDEN, inPage, noAnchor, restIsBiggest, wallOfText, zeroAction } from './ui-rules';
 
 /**
  * Экраны, на которых пока не за что зацепиться глазу (D240). Это долг, а не разрешение: список должен
@@ -68,6 +68,10 @@ const PLAN: [string, string[]][] = [
   ['rec-loan', ['recurring-loan', 'debts', 'overview', 'manual-flat']],
   // D237: вопрос про траты без категории — на «Раскладке трат», в «Требует внимания» и в шагах настройки
   ['no-cats', ['markup-uncat', 'markup', 'overview', 'setup']],
+  // D256: формы данных, на которых приложение ломалось у владельца, — теперь в каждом прогоне
+  ['tail', ['baskets', 'portrait', 'overview']],
+  ['thin', ['portrait', 'overview', 'forecast']],
+  ['answered', ['overview', 'portrait', 'markup', 'setup', 'start']],
   // D239: ручной старт — пустой, заполненный и момент сравнения с записями
   ['manual-empty', ['overview', 'manual', 'setup']],
   ['manual', ['manual', 'manual-level2', 'overview', 'position', 'goals', 'forecast', 'setup', 'more']],
@@ -128,6 +132,9 @@ for (const scheme of ['light', 'dark'] as const) {
       // страница молча показывала экран под ним, и проверка писала «чисто» про экран, который никто не видел.
       // D244: стены текста — долг. WALL_DEBT держит те, что уже есть; список обязан только уменьшаться.
       if (!WALL_DEBT.has(name)) problems.push(...(await page.evaluate(wallOfText)));
+      // D256: смысловые проверки — действие над нулём и диаграмма, где «остальное» крупнее всех
+      problems.push(...(await page.evaluate(zeroAction)));
+      problems.push(...(await page.evaluate(restIsBiggest)));
       if (hash.includes('~') && (await page.locator('.sheet').count()) === 0) problems.push(`лист не открылся — под адресом ${hash} показан экран, а не лист`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (overflow > 0) problems.push(`горизонтальная прокрутка: страница шире экрана на ${overflow} px`);

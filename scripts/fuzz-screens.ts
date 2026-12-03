@@ -18,7 +18,7 @@ import { autoLabelCategories, confirmGuessedCategories, emptyState, importMmback
 import { packMmbackup, writeMoneyManagerDb } from '../tests/support/mmbackup-writer';
 import { FUZZ_TODAY, PROFILES } from '../tests/support/backup-profiles';
 import { BASE, put, STATES, TODAY as UI_TODAY } from './ui-states';
-import { FORBIDDEN, inPage, noAnchor } from './ui-rules';
+import { FORBIDDEN, inPage, noAnchor, restIsBiggest, wallOfText, zeroAction } from './ui-rules';
 
 /** Экраны, которые человек видит чаще всего и на которых числа и вопросы появляются впервые. */
 const SCREENS: [string, string][] = [
@@ -29,6 +29,7 @@ const SCREENS: [string, string][] = [
   ['доход', '#/income'],
   ['прогноз', '#/forecast'],
   ['раскладка трат', '#/baskets'],
+  ['портрет', '#/portrait'],
   ['данные', '#/data'],
   ['точность', '#/data'],
   ['долги', '#/debts'],
@@ -66,6 +67,11 @@ async function walk(id: string, json: string, today: string): Promise<void> {
       await page.goto(`${BASE}/?today=${today}${hash}`);
       await page.reload();
       await page.waitForTimeout(300);
+      // D257: модалка «Что нового» появляется позже первой паузы, и замер попадал в середину анимации:
+      // кнопка 36 px мерилась как 33 (масштаб 0,92), а контраст выходил 1.00. Ждём дважды — до и после.
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+      await page.waitForTimeout(250);
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
       const found: string[] = [];
       const text = await page.evaluate(() => document.body.innerText);
       for (const [re, label] of FORBIDDEN) {
@@ -73,6 +79,10 @@ async function walk(id: string, json: string, today: string): Promise<void> {
         if (m) found.push(`в тексте ${label}: «${text.slice(Math.max(0, (m.index ?? 0) - 20), (m.index ?? 0) + 25).replace(/\s+/g, ' ')}»`);
       }
       found.push(...(await page.evaluate(inPage)));
+      // D257: смысловые правила гонялись только по рукописным фикстурам, а порождённые формы их не видели
+      found.push(...(await page.evaluate(zeroAction)));
+      found.push(...(await page.evaluate(restIsBiggest)));
+      found.push(...(await page.evaluate(wallOfText)));
       const anchor = await page.evaluate(noAnchor);
       if (anchor) found.push(anchor);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

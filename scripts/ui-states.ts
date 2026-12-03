@@ -117,6 +117,33 @@ export const STATES: Record<string, () => AppState> = {
     const ops = st.imported.operations.map((o) => (o.kind === 'expense' ? { ...o, categoryId: null, comment: '' } : o));
     return { ...st, imported: { ...st.imported, operations: ops } };
   },
+  // D256: формы данных, которых не было ни в одной фикстуре, — и ровно они дали пять ляпов у владельца.
+  // Длинный хвост: траты размазаны по всем категориям, ни одна не главная. Ломало «Раскладку трат»:
+  // при пяти плитках хвост сливался в «остальное» и становился самым большим куском диаграммы.
+  tail: () => {
+    const st = configured();
+    const cats = st.imported.categories.filter((c) => !c.removed && c.type === 'expense');
+    let i = 0;
+    const ops = st.imported.operations.map((o) => (o.kind === 'expense' && cats.length ? { ...o, categoryId: cats[i++ % cats.length]!.id } : o));
+    return { ...st, imported: { ...st.imported, operations: ops } };
+  },
+  // В идущем месяце одна-единственная операция, настоящая история — в прошлом. Ломало «Портрет»:
+  // он брал последний месяц с записями и показывал «1 операция, пришло 351 ₸, ушло 0 ₸».
+  thin: () => {
+    const st = configured();
+    const acc = st.imported.accounts.find((a) => !a.removed);
+    const cat = st.imported.categories.find((c) => !c.removed && c.type === 'income');
+    if (!acc || !cat) return st;
+    const one = { id: 'op-thin', kind: 'income' as const, date: TODAY as IsoDate, amount: tenge(351), accountId: acc.id, categoryId: cat.id, comment: '' };
+    const ops = st.imported.operations.filter((o) => o.date.slice(0, 7) !== TODAY.slice(0, 7));
+    return { ...st, imported: { ...st.imported, operations: [...ops, one] } };
+  },
+  // Всё настроено и размечено до нуля, но траты без категории остались. Давало «Разметить 0 категорий»
+  // и отправляло из «Портрета» в мастер, заново спрашивающий заполненное.
+  answered: () => {
+    const st = STATES['no-cats']!();
+    return { ...st, settings: { ...st.settings, incomeSchedule: st.settings.incomeSchedule.length ? st.settings.incomeSchedule : [{ id: 'sal', title: 'Зарплата', dayOfMonth: 5, amount: tenge(200_000), kind: 'work' as const }] } };
+  },
   // D235: ипотека, заведённая регулярным платежом — вопрос «это кредит?» и строка в связке с жильём
   'rec-loan': () => {
     const st = configured();

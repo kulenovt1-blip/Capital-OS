@@ -103,6 +103,12 @@ export interface ClassificationSettings {
    * (так было всегда); `spending` — обычные траты, идут в «Нужно проверить». Не задано — вопрос ещё не задавали.
    */
   uncategorized?: 'correction' | 'spending';
+  /**
+   * Ответ по отдельной операции без категории (D256), ключ — id операции. Один ответ на все такие операции
+   * неверен: у владельца их 27 на 244 523 ₸, и среди них и правки по 1 ₸, и записи по 10 000 ₸ — одной
+   * кнопкой на всю пачку честно ответить нельзя. Этот ответ сильнее общего `uncategorized`.
+   */
+  uncategorizedBy?: Record<string, 'correction' | 'spending'>;
 }
 
 /**
@@ -226,6 +232,9 @@ function classifyOne(op: Operation, ctx: Ctx): ClassifiedOp {
     // Это верно для одной-двух правок с понятным комментарием и неверно для человека, который просто не
     // пользуется категориями: у него все траты превращались в «корректировки», и приложение показывало ноль.
     if (!isUncategorizedSpending(op)) return { op, cls: 'T_correction', reason: 'без категории, по комментарию — правка баланса', ruleIndex: null };
+    const one = ctx.settings.uncategorizedBy?.[op.id];
+    if (one === 'spending') return { op, cls: UNCHECKED_CLASS_ID, reason: 'без категории, по ответу человека об этой операции — обычная трата', ruleIndex: null };
+    if (one === 'correction') return { op, cls: 'T_correction', reason: 'без категории, по ответу человека об этой операции — правка баланса', ruleIndex: null };
     if (ctx.settings.uncategorized === 'spending') return { op, cls: UNCHECKED_CLASS_ID, reason: 'без категории, по ответу человека — обычная трата', ruleIndex: null };
     return { op, cls: 'T_correction', reason: 'без категории — пока считается правкой баланса, приложение спросит', ruleIndex: null };
   }
@@ -344,6 +353,8 @@ export interface UncategorizedFact {
   last: IsoDate;
   /** Как они считаются сейчас. */
   answer: 'correction' | 'spending' | null;
+  /** Сколько из них ещё без ответа — общего или по самой операции (D256). */
+  unanswered: number;
 }
 
 /**
@@ -364,5 +375,17 @@ export function uncategorizedFact(data: Pick<ImportedData, 'operations'>, settin
     if (op.date > last) last = op.date;
   }
   if (count < UNCATEGORIZED_ASK_MIN) return null;
-  return { count, total, share: expenses ? count / expenses : 0, last: last as IsoDate, answer: settings.uncategorized ?? null };
+  const open = unanswered(data, settings, today);
+  return { count, total, share: expenses ? count / expenses : 0, last: last as IsoDate, answer: settings.uncategorized ?? null, unanswered: open };
+}
+
+/** Сколько операций без категории ещё без ответа — с учётом и общего ответа, и ответов по отдельным операциям. */
+function unanswered(data: Pick<ImportedData, 'operations'>, settings: ClassificationSettings, today: IsoDate): number {
+  if (settings.uncategorized) return 0;
+  let n = 0;
+  for (const op of data.operations) {
+    if (op.kind !== 'expense' || op.date > today || !isUncategorizedSpending(op)) continue;
+    if (!settings.uncategorizedBy?.[op.id]) n++;
+  }
+  return n;
 }

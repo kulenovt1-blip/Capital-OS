@@ -156,10 +156,33 @@ export function areaMap(items: readonly AreaItem[], opts: { height?: number; res
     const cls = `viz-area-cell c${i % 5}${px < 62 ? ' tiny' : ''}`;
     return x.href ? h('a', { class: cls, style, href: x.href }, ...body) : h('div', { class: cls, style }, ...body);
   };
+  // D256: карта вмещает пять плиток, и при длинном хвосте «остальное» становилось самым крупным куском
+  // (у владельца — 55 %). Диаграмма, где самая большая часть называется «остальное», не отвечает ни на что:
+  // для таких данных форма неверна, и вместо карты показываем ранжированный список — там хвоста нет вовсе.
+  const tail = live.find((x) => x.label === (opts.restLabel ?? 'остальное'));
+  if (tail && tail.value >= first!.value) return areaList(all, opts.restLabel ?? 'остальное');
   const firstShare = first!.value / total;
   return h('div', { class: 'viz-area', style: `height:${H}px` },
     cell(first!, 0, `width:${(firstShare * 100).toFixed(1)}%`, H),
     rest.length ? h('div', { class: 'viz-area-col' }, ...rest.map((x, i) => cell(x, i + 1, `height:${((x.value / restTotal) * 100).toFixed(1)}%`, (x.value / restTotal) * H))) : null);
+}
+
+/** Ранжированный список долей: держит сколько угодно категорий, читается на телефоне и не прячет хвост. */
+function areaList(all: readonly AreaItem[], restLabel: string): HTMLElement {
+  const total = all.reduce((a, x) => a + x.value, 0) || 1;
+  const TOP = 8;
+  const head = all.slice(0, TOP);
+  const tailValue = all.slice(TOP).reduce((a, x) => a + x.value, 0);
+  const shown: AreaItem[] = tailValue > 0 ? [...head, { label: `${restLabel} · ${all.length - TOP}`, value: tailValue }] : [...head];
+  return h('div', { class: 'viz-list' },
+    ...shown.map((x, i) => {
+      const share = x.value / total;
+      const body = [
+        h('span', { class: 'vl-top' }, h('span', { class: 'vl-n' }, x.label), h('span', { class: 'vl-a' }, `${x.note ?? ''}${x.note ? ' · ' : ''}${pctText(share)}`)),
+        h('span', { class: `vl-bar c${i % 5}` }, h('i', { style: `width:${Math.max(1.5, share * 100).toFixed(1)}%` })),
+      ];
+      return x.href ? h('a', { class: 'vl-row', href: x.href }, ...body) : h('div', { class: 'vl-row' }, ...body);
+    }));
 }
 
 export interface TimelineItem {

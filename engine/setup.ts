@@ -81,7 +81,8 @@ export function setupSteps(state: AppState, today: IsoDate): SetupStep[] {
   // D237: траты без категории раньше не попадали в этот шаг вовсе, и у человека, который не пользуется
   // категориями, шаг показывал «всё размечено» при нулевых тратах. Это и была та самая тихая неправда.
   const uncat = state.imported ? uncategorizedFact(state.imported, state.settings.classification, today) : null;
-  const uncatOpen = uncat !== null && uncat.answer === null;
+  // D256: вопрос закрыт и когда на каждую операцию ответили по отдельности, без общего ответа
+  const uncatOpen = uncat !== null && uncat.answer === null && uncat.unanswered > 0;
   add({
     id: 'classes',
     title: 'Разметить категории',
@@ -91,7 +92,7 @@ export function setupSteps(state: AppState, today: IsoDate): SetupStep[] {
     status: unclassified.length
       ? `не размечено категорий: ${unclassified.length}`
       : uncatOpen
-        ? `категории размечены, но ${uncat.count} ${plural(uncat.count, 'трата', 'траты', 'трат')} без категории — они пока не считаются тратами`
+        ? `категории размечены, но ${uncat.unanswered} ${plural(uncat.unanswered, 'трата', 'траты', 'трат')} без категории — они пока не считаются тратами`
         : 'всё размечено',
     action: uncatOpen ? { route: 'classes', section: 'uncategorized', label: 'Ответить' } : { route: 'classes', section: 'categories', label: 'Разметить' },
   });
