@@ -179,3 +179,40 @@ export function wallOfText(): string[] {
   }
   return [...new Set(out)];
 }
+
+/**
+ * D256: действие над нулём. «Разметить 0 категорий» прошло все проверки и попало владельцу на экран:
+ * ни одно правило не смотрело на смысл числа в кнопке. Ищем «0 чего-нибудь» там, где по этому нажимают.
+ */
+export function zeroAction(): string[] {
+  const out: string[] = [];
+  const scope = document.querySelector('.sheet') ?? document.querySelector('.screen') ?? document.body;
+  // свёрнутое не пропускаем: человек всё равно откроет и увидит — именно так «Разметить 0 категорий» и дошло
+  for (const el of scope.querySelectorAll('a, button, summary, [role="button"]')) {
+    const e = el as HTMLElement;
+    const txt = (e.textContent ?? '').trim().replace(/\s+/g, ' ');
+    if (/(^|[^\d.,])0\s+[А-Яа-яЁё]/.test(txt)) out.push(`действие над нулём: «${txt.slice(0, 60)}»`);
+  }
+  return out;
+}
+
+/**
+ * D256: диаграмма, где самая большая часть называется «остальное», не отвечает ни на что.
+ * У владельца так вышло 55 % — и это тоже прошло все проверки.
+ */
+export function restIsBiggest(): string[] {
+  const out: string[] = [];
+  const scope = document.querySelector('.sheet') ?? document.querySelector('.screen') ?? document.body;
+  for (const chart of scope.querySelectorAll('.viz-area, .viz-list')) {
+    const parts = [...chart.querySelectorAll('.viz-area-cell, .vl-row')].map((p) => {
+      const t = (p as HTMLElement).innerText ?? '';
+      const m = t.match(/(\d+)\s*%/);
+      return { rest: /остальн/i.test(t), pct: m ? Number(m[1]) : 0 };
+    });
+    const rest = parts.find((p) => p.rest);
+    if (!rest || !rest.pct) continue;
+    const top = Math.max(...parts.filter((p) => !p.rest).map((p) => p.pct), 0);
+    if (rest.pct >= top) out.push(`в диаграмме «остальное» ${rest.pct} % — крупнее любой названной части (${top} %)`);
+  }
+  return out;
+}
