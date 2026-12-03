@@ -13,7 +13,7 @@
  */
 import { mulDiv, median, sum, ZERO, type Money } from './money';
 import { addMonths, endOfMonth, fullMonthsBefore, monthKey, type IsoDate, type MonthKey } from './date';
-import { monthlyFlows } from './ledger';
+import { dataMonths, monthlyFlows } from './ledger';
 import { classRegistry } from './classes';
 import type { ClassifiedOp, OpClass } from './classify';
 import { baselineWindow, type Overview } from './overview';
@@ -96,11 +96,8 @@ export interface HiddenFacts {
   extraIncome: ExtraIncomeFact | null;
 }
 
-function historyMonths(ops: readonly ClassifiedOp[], today: IsoDate, n: number): MonthKey[] {
-  let first: IsoDate | null = null;
-  for (const c of ops) if (first === null || c.op.date < first) first = c.op.date;
-  return first === null ? [] : fullMonthsBefore(today, n).filter((m) => m >= monthKey(first!));
-}
+/** Месяцы для суждения о привычках: без месяцев, где учёт не вёлся (D234, `dataMonths`). */
+const historyMonths = (ops: readonly ClassifiedOp[], today: IsoDate, n: number): MonthKey[] => dataMonths(ops, today, n);
 
 export function hiddenFacts(state: AppState, today: IsoDate, o: Overview): HiddenFacts {
   const ops = o.classification?.ops ?? [];

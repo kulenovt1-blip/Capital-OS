@@ -15,7 +15,7 @@ import { baselineWindow, buildOverview, type Overview } from './overview';
 import { buildSimInput, planIncome } from './plan';
 import { simulate, type SimResult } from './simulate';
 import { capitalInMonths } from './forecast-steps';
-import { NEVER_AVAILABLE } from './ledger';
+import { dataMonths, NEVER_AVAILABLE } from './ledger';
 import type { CompareResult } from './allocate';
 import type { AppState } from './state';
 import type { Category, ImportedData } from './types';
@@ -799,7 +799,8 @@ export function sparseExpenses(state: AppState, today: IsoDate, o: Overview = bu
   let first: IsoDate | null = null;
   for (const c of ops) if (first === null || c.op.date < first) first = c.op.date;
   if (first === null) return [];
-  const months = fullMonthsBefore(today, 12).filter((m) => m >= monthKey(first!));
+  // «в месяц» делится на месяцы, в которые человек что-то записывал (D234), иначе редкая трата размазывается по пустым месяцам
+  const months = dataMonths(ops, today, 12);
   if (!months.length) return [];
   const inWindow = new Set<string>(months);
   const by = new Map<string, { classes: Set<OpClass>; count: number; total: Money; last: IsoDate }>();

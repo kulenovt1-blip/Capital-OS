@@ -4,6 +4,7 @@
  * и тем же прогнозом, что и всё остальное (`previewEvent`), состояние не меняется.
  */
 import { classRegistry } from './classes';
+import { dataMonths } from './ledger';
 import { fullMonthsBefore, monthKey, addMonths, type IsoDate } from './date';
 import { add, mulDiv, sum, ZERO, type Money } from './money';
 import { buildOverview } from './overview';
@@ -45,7 +46,8 @@ export function savingOptions(state: AppState, today: IsoDate): SavingReport | n
   if (!ops.length) return null;
   let first: IsoDate | null = null;
   for (const c of ops) if (first === null || c.op.date < first) first = c.op.date;
-  const months = fullMonthsBefore(today, 6).filter((m) => m >= monthKey(first!));
+  // месяц без записей — не месяц, в который «отложил всё»: в расчёт не идёт (D234)
+  const months = dataMonths(ops, today, 6);
   if (!months.length) return null;
   const reg = classRegistry(state.settings.classes);
   const counts = new Set(reg.filter((c) => c.group === 'expense' && c.behavior !== 'installment' && c.behavior !== 'excluded').map((c) => c.id));
