@@ -870,8 +870,11 @@ function suggestionCard(st: AppState, s: InstallmentSuggestion): HTMLElement {
   });
   sync();
   // уже заведена вручную — связать, чтобы её платежи находились
-  const linkable = st.obligations.filter((x) => x.kind === 'installment');
-  const linkSel = h('select', { 'aria-label': 'Заведённая рассрочка' }, linkable.map((x) => h('option', { value: x.id }, x.title)));
+  // D248: связать можно с любым заведённым долгом, а не только с рассрочкой.
+  // У мамы владельца кредит на машину заведён как «долг», и список предлагал только «Бритву» и «Ноутбук».
+  const linkable = st.obligations;
+  const kindWord = (k: Obligation['kind']) => (k === 'installment' ? 'рассрочка' : k === 'debt' ? 'долг' : 'регулярный платёж');
+  const linkSel = h('select', { 'aria-label': 'Заведённый долг или рассрочка' }, linkable.map((x) => h('option', { value: x.id }, `${x.title} · ${kindWord(x.kind)}`)));
   const link = linkable.length
     ? h(
         'details',

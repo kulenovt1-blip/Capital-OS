@@ -72,7 +72,7 @@ export function attentionItems(): AttentionItem[] {
   const st0 = getState();
   if (st0.imported) {
     const u = uncategorizedFact(st0.imported, st0.settings.classification, today());
-    if (u && u.answer === null) out.push({ title: `${u.count} ${nWord(u.count, 'трата', 'траты', 'трат')} без категории — это траты или правки баланса?`, href: '#/markup', bad: u.share > 0.2 });
+    if (u && u.answer === null) out.push({ title: `${nWord(u.count, 'трата', 'траты', 'трат')} без категории — это траты или правки баланса?`, href: '#/markup', bad: u.share > 0.2 });
   }
   // D235: регулярный платёж с названием кредита или с графиком на годы — у него остаток 0 и в долги он не входит
   for (const l of loanLikeRecurring(getState().obligations, o.obligations, getState().settings.recurringAnswered ?? [])) {

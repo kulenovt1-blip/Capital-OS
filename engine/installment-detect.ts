@@ -123,10 +123,11 @@ export function detectInstallments(state: AppState, today: IsoDate, classificati
       const comments = new Set(cl.map((c) => c.op.comment.trim()));
       const [comment] = [...comments];
       const match: PaymentMatch = { categoryIds: [catId], ...(comments.size === 1 && comment ? { commentContains: comment } : {}) };
-      const warnings = [
-        `Платежи без тега: будущие платежи будут искаться по категории${match.commentContains ? ' и комментарию' : ''}. Если в этой категории несколько рассрочек, поставь каждой свой тег в MoneyManager.`,
-      ];
-      if (clusters.length > 1 && !match.commentContains) warnings.push('В этой категории несколько рассрочек с разными суммами — без тегов их платежи могут перепутаться.');
+      // D248: владелец про эти подсказки — «как много лишней писанины, вода прям».
+      // Оставляем то, что меняет его действия, и в одну строку; совет про теги в MoneyManager — в пояснение ⓘ, не на карточку.
+      const warnings = clusters.length > 1 && !match.commentContains
+        ? ['В этой категории несколько рассрочек — их платежи могут перепутаться.']
+        : [];
       groups.set(`cat:${catId}:${rep}`, { title: `${catLabel.get(catId) ?? catId} ${money(rep)}`, match, ops: cl, warnings });
     }
   }
@@ -179,12 +180,12 @@ function summarize(key: string, title: string, match: PaymentMatch, list: Classi
     const gap = daysBetween(payments[i - 1]!.date, payments[i]!.date);
     if (gap < 25 || gap > 35) regular = false;
   }
-  if (payments.length === 1) w.push('Пока только один платёж — проверь сумму и день.');
-  else if (!regular && !multi) w.push('Платежи идут не каждый месяц — проверь, что это одна рассрочка.');
+  if (payments.length === 1) w.push('Платёж пока один — проверь сумму и день.');
+  else if (!regular && !multi) w.push('Платежи не каждый месяц — одна ли это рассрочка?');
   const min = Math.min(...amounts);
   const max = Math.max(...amounts);
   const uniform = max * 100 <= min * 101;
-  if (!uniform && !multi) w.push('Суммы платежей разные (была доплата?) — остаток лучше указать напрямую или датой последнего платежа.');
+  if (!uniform && !multi) w.push('Суммы платежей разные — укажи остаток или дату последнего.');
   const mayPredateData = daysBetween(dataStart, firstDate) <= PREDATE_DAYS;
   const owners = sorted.filter((c) => c.cls === 'E_installment_family').length;
   return {

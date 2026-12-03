@@ -184,7 +184,11 @@ describe('автозаполнение рассрочек по операция�
     const s = detectInstallments(st, TODAY).suggestions;
     expect(s.map((x) => x.key)).toEqual(['cat:cat-installment:3028500', 'cat:cat-installment:1500000']);
     expect(s[0]!.match).toEqual({ categoryIds: ['cat-installment'], commentContains: 'Рассрочка телефон' });
-    expect(s[0]!.warnings.join(' ')).toMatch(/тег/);
+    // D248: лекции про теги в MoneyManager на карточке больше нет — у этой группы свой комментарий,
+    // по нему платежи и найдутся, предупреждать не о чем
+    expect(s[0]!.warnings.join(' ')).not.toMatch(/тег/);
+    // у обеих групп свой комментарий, поэтому предупреждений нет вовсе
+    expect(s.flatMap((x) => x.warnings)).toEqual([]);
   });
 
   it('две рассрочки под одним тегом: два платежа в месяц — предупреждение, способ «по сроку» ненадёжен', () => {

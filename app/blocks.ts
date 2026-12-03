@@ -4,7 +4,7 @@
  */
 import {
   ALL_CLASSES, CLASS_LABELS, INCOME_KIND_LABELS, accountsNeedingReview, categoryName, classRegistry, incomeKindRegistry, isAllowedClass, setCategoryClass,
-  starterGoals, suggestClassForCategory, uncategorizedFact, validateIncomeItem, type AppState, type Category, type IncomeKind, type IncomeScheduleItem, type OpClass, type ClassDef,
+  isUncategorizedSpending, starterGoals, suggestClassForCategory, uncategorizedFact, validateIncomeItem, type AppState, type TxOperation, type Category, type IncomeKind, type IncomeScheduleItem, type OpClass, type ClassDef,
 } from '../engine/index';
 import { field, h } from './dom';
 import { act, getState, today } from './store';
@@ -124,6 +124,17 @@ let filter: MarkupFilter | null = null;
  * из всех чисел. Для одной-двух правок это верно, для человека, который не пользуется категориями, — нет:
  * у него «обычно уходит» выходило 0. Поэтому спрашиваем один раз, а решает человек.
  */
+/** Сами траты без категории: дата, сумма, счёт — чтобы человек узнал их и решил, что это. */
+function uncategorizedList(st: AppState): HTMLElement | null {
+  const ops = (st.imported?.operations ?? []).filter((o): o is TxOperation => o.kind === 'expense' && isUncategorizedSpending(o));
+  if (!ops.length) return null;
+  const accName = new Map((st.imported?.accounts ?? []).map((a) => [a.id, a.title]));
+  const sorted = ops.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
+  return h('details', { class: 'fold', 'data-key': 'uncat:list' },
+    h('summary', null, 'Какие именно'),
+    rows(sorted.map((o) => row({ title: fmtDate(o.date), sub: accName.get(o.accountId) ?? 'счёт не найден', value: fmt(o.amount) }))));
+}
+
 export function uncategorizedBlock(): HTMLElement | null {
   const st = getState();
   if (!st.imported) return null;
@@ -138,13 +149,16 @@ export function uncategorizedBlock(): HTMLElement | null {
   return h(
     'div',
     { class: 'card stack', id: 'uncategorized' },
-    h('strong', null, `${f.count} ${nWord(f.count, 'трата', 'траты', 'трат')} без категории на ${fmt(f.total)}`),
+    h('strong', null, `${nWord(f.count, 'трата', 'траты', 'трат')} без категории на ${fmt(f.total)}`),
     note(
       chosen === 'spending'
         ? 'Сейчас они считаются обычными тратами и входят в «Нужно проверить».'
         : chosen === 'correction'
           ? 'Сейчас они считаются правками баланса и в траты не входят.'
           : 'В MoneyManager так сохраняются и правки баланса, и быстрые записи без выбора категории. Пока приложение считает их правками: в «обычно уходит», запас и прогноз они не попадают. Если это обычные траты, все эти числа сейчас занижены.'),
+    // D248: мама владельца не смогла понять, что это за траты, и не нашла их в приложении.
+    // Числа без списка — просто обвинение: показываем каждую, с датой, суммой и счётом.
+    uncategorizedList(st),
     h('div', { class: 'chips' },
       chip('Это обычные траты', chosen === 'spending', answer('spending')),
       chip('Это правки баланса', chosen === 'correction', answer('correction')),
