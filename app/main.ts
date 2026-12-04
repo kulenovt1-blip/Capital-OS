@@ -109,23 +109,27 @@ export function baseHash(): string {
   return '#/' + location.hash.replace(/^#\/?/, '').split('~')[0];
 }
 
-let sheetOpenedInApp = false;
+/**
+ * D260: сколько переходов было с загрузки приложения. Раньше вместо этого стоял флаг «лист открыли кодом»,
+ * и он не поднимался, когда лист открывали ссылкой, — а ссылками открывается почти всё. «Назад» из листа,
+ * открытого из другого листа, прыгал сразу на экран: Портрет → группа → категория возвращало на Портрет,
+ * минуя группу. Считаем переходы: если хоть один был, возвращаться по истории безопасно.
+ */
+let navSteps = 0;
 export function sheetHref(name: string, arg = ''): string {
   return `${baseHash()}~${name}${arg ? `/${arg}` : ''}`;
 }
 export function openSheet(name: string, arg = ''): void {
-  sheetOpenedInApp = true;
   location.hash = sheetHref(name, arg);
 }
 export function closeSheet(): void {
-  if (sheetOpenedInApp) {
-    sheetOpenedInApp = false;
-    history.back();
-  } else location.replace(baseHash());
+  // шаг назад по истории возвращает туда, откуда пришли, — на предыдущий лист или на экран.
+  // Если лист открыт прямой ссылкой снаружи, истории нет: уходим на свой экран.
+  if (navSteps > 0) history.back();
+  else location.replace(baseHash());
 }
 /** Перейти на экран, закрыв подэкран. */
 export function go(hash: string): void {
-  sheetOpenedInApp = false;
   location.hash = hash;
 }
 
@@ -393,7 +397,7 @@ export async function start(): Promise<void> {
     const p = parseHash();
     const k = `${p.path}/${p.section ?? ''}`;
     const screenChanged = k !== lastKey;
-    if (!p.sheet) sheetOpenedInApp = false;
+    navSteps++;
     render();
     if (screenChanged) {
       hideToast();

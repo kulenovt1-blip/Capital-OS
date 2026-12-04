@@ -4,7 +4,7 @@
  * пояснение — одна серая строка там, где оно реально помогает, остальное — в ⓘ.
  */
 import {
-  DEFAULT_CLASSIFICATION, INCOME_KIND_HINTS, addDays, INCOME_PATTERN_LABELS, PROPERTY_TITLE_RE, accountsNeedingReview, classRegistry, createIncomeKind, deleteIncomeKind,
+  DEFAULT_CLASSIFICATION, INCOME_KIND_HINTS, addDays, closeObligationEarly, INCOME_PATTERN_LABELS, PROPERTY_TITLE_RE, accountsNeedingReview, classRegistry, createIncomeKind, deleteIncomeKind,
   convertRecurringToLoan, emptyState, incomeKindDefaults, incomeKindPreview, incomeKindRegistry, kindBehavior, loanLikeRecurring, makeInstallment, makeRecurring, reviseObligation, OBLIGATION_TITLE_MAX, parseState, remainingFromLastDate, remainingFromTerm,
   serializeState, suggestionToObligation, tenge, updateIncomeKind, validateAdjustment, validateClassification, validateIncomeItem, validateObligation,
   type AccountSettings, type AppState, type CategoryRule, type IncomeKind, type IncomeKindDef, type IncomePattern, type InstallmentSuggestion, type Liquidity, type ManualAccount,
@@ -580,7 +580,7 @@ function debtCard(ob: Obligation, o: Overview, ask: boolean): HTMLElement {
       right: last(status?.effectiveUpcoming)?.date ? fmtDate(last(status!.effectiveUpcoming)!.date) : 'конец',
     }));
   }
-  body.push(h('div', { class: 'muted' }, next ? `Следующий платёж ${fmtDate(next.date)} · ${fmt(next.amount)}` : 'Платежей больше нет'));
+  body.push(h('div', { class: 'muted' }, ob.closedAt ? `Погашен досрочно ${fmtDate(ob.closedAt)}` : next ? `Следующий платёж ${fmtDate(next.date)} · ${fmt(next.amount)}` : 'Платежей больше нет'));
   if (farOff) body.push(h('div', { class: 'rd-warn' }, h('strong', null, `Первый платёж только ${fmtDate(start!)}`), h('div', null, 'Платишь уже сейчас? Поправь дату — пока эти платежи не входят в прогноз.')));
   return h('a', { class: `card stack${farOff ? ' warn' : ''}`, href: sheetHref('debt', ob.id) }, ...body);
 }
@@ -619,6 +619,18 @@ defineSheet('debt', (id) => {
   const ob = st.obligations.find((x) => x.id === id);
   if (!ob) return null;
   const status = ov().obligations.find((x) => x.obligation.id === id);
+  // D260: выплатить раньше срока — обычное дело, а единственным выходом было «Удалить».
+  // Удаление стирает и то, что уже выплачено; досрочное закрытие оставляет это в истории.
+  const closeEarly = async () => {
+    const left = status?.entries.filter((e) => e.status !== 'paid').length ?? 0;
+    if ((await ask({
+      title: `Погасили «${ob.title}» досрочно?`,
+      text: left ? `Останется в истории как выплаченный. ${nWord(left, 'оставшийся платёж', 'оставшихся платежа', 'оставшихся платежей')} перестанут вычитаться из «обычно уходит» и прогноза.` : 'Останется в истории как выплаченный.',
+      actions: [{ label: 'Да, погашен' }],
+    })) !== 0) return;
+    closeSheet();
+    await act((s) => ({ ...s, obligations: s.obligations.map((x) => (x.id === ob.id ? closeObligationEarly(x, today()) : x)) }), `«${ob.title}» погашен`);
+  };
   const remove = async () => {
     if ((await ask({ title: `Удалить «${ob.title}»?`, text: 'Платежи по ней перестанут учитываться в «Свободно после обычных трат» и прогнозе.', actions: [{ label: 'Удалить', kind: 'danger' }] })) !== 0) return;
     closeSheet();
@@ -689,7 +701,7 @@ defineSheet('debt', (id) => {
   });
   return {
     title: ob.title,
-    body: h('div', { class: 'stack' }, form, h('button', { class: 'btn danger wide', type: 'button', onclick: remove }, 'Удалить')),
+    body: h('div', { class: 'stack' }, form, ob.closedAt ? null : h('button', { class: 'btn wide', type: 'button', onclick: closeEarly }, 'Погашен досрочно'), h('button', { class: 'btn danger wide', type: 'button', onclick: remove }, 'Удалить')),
     bar: stickyBar(null, h('button', { class: 'btn primary', type: 'submit', form: 'debt-edit-form' }, 'Сохранить')),
   };
 });
