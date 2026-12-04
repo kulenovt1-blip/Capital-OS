@@ -106,6 +106,10 @@ describe('вопрос про кредит или ипотеку: один ра�
   it('переключили существующий счёт с «деньги» на «жильё» — спрашиваем один раз', () => {
     expect(shouldAskAboutLoan({}, { assetKind: 'non_investable' })).toBe(true);
   });
+  it('кредит уже выбран в той же форме — не спрашиваем (D260)', () => {
+    expect(shouldAskAboutLoan(null, { assetKind: 'non_investable', loanId: 'ob-car' })).toBe(false);
+    expect(shouldAskAboutLoan({}, { assetKind: 'non_investable', loanId: 'ob-car' })).toBe(false);
+  });
   it('правка уже отвеченного жилья (оно и было «жильё») — не спрашиваем снова', () => {
     expect(shouldAskAboutLoan({ assetKind: 'non_investable' }, { assetKind: 'non_investable' })).toBe(false);
   });

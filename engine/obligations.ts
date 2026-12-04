@@ -36,6 +36,20 @@ export interface Obligation {
   currency: 'KZT';
   /** TODO-пометка: сумма ещё не подтверждена пользователем. */
   unconfirmed?: boolean;
+  /**
+   * Дата досрочного погашения (D260). Рассрочку можно выплатить раньше срока, и до этого единственным
+   * выходом было «Удалить» — а это неправда: её выплатили, а не стёрли. Закрытое обязательство не берёт
+   * денег в будущем, но остаётся в истории как погашенное.
+   */
+  closedAt?: IsoDate;
+}
+
+/**
+ * Погасить обязательство досрочно: остаток обнуляется, график обрезается по дату закрытия.
+ * Будущие платежи перестают вычитаться из «обычно уходит», «не хватает» и прогноза, а прошедшие остаются.
+ */
+export function closeObligationEarly(o: Obligation, on: IsoDate): Obligation {
+  return { ...o, closedAt: on, remaining: ZERO, remainingAsOf: on, schedule: o.schedule.filter((e) => e.date <= on) };
 }
 
 export function generateInstallmentSchedule(p: { remaining: Money; payment: Money; firstDate: IsoDate }): ScheduleEntry[] {

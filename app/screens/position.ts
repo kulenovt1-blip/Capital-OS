@@ -390,8 +390,15 @@ function howSheet(): { title: string; body: HTMLElement } {
   const how = roadHowOf(v, route, savingOptions(st, t));
   const m = roadOf(v);
   const parts: (HTMLElement | null)[] = [];
+  // сколько шагов выйдет: дыра в бюджете, запас, и невыполненные условия пятой ступени
+  const l5 = v.level === 4 ? v.l5 : null;
+  const stepsTotal =
+    (how.deficit ? 1 : 0) +
+    (target !== null && v.money.reserveEssentialMonths < target ? 1 : 0) +
+    (l5 ? (l5.lifeReserve.ok ? 0 : 1) + (!l5.essentialShare.ok && l5.essentialShare.have !== null ? 1 : 0) + (!l5.savingRate.ok || !l5.habit.ok ? 1 : 0) : 0);
   let n = 0;
-  const stepHead = (title: string): HTMLElement => sub(`Шаг ${++n}. ${title}`);
+  // D260: «Шаг 1» в одиночку — пустое слово. Считаем шаги заранее и нумеруем, только если их несколько.
+  const stepHead = (title: string): HTMLElement => sub(stepsTotal > 1 ? `Шаг ${++n}. ${title}` : title);
   // D240: сначала — одно, за что цепляется глаз. Раньше экран открывался абзацем серого текста,
   // а главное число («не хватает 68 тыс») было спрятано внутри предложения в карточке ниже.
   if (m) {
@@ -417,7 +424,7 @@ function howSheet(): { title: string; body: HTMLElement } {
     );
     // все условия сразу, с галочками: человек видит, что уже закрыто, а не только то, что осталось
     if (conds.length) parts.push(sub(`Условия ступени ${m.next.level}`), h('div', { class: 'rd-conds card' }, ...conds.map(cond)));
-    if (openConds.length) parts.push(h('p', { class: 'muted' }, 'Шаги по порядку: следующий имеет смысл, когда сделан предыдущий.'));
+    if (openConds.length > 1) parts.push(h('p', { class: 'muted' }, 'Шаги по порядку: следующий имеет смысл, когда сделан предыдущий.'));
   }
   const savingsParts = (): void => {
     if (!how.savings.length) return;
@@ -450,12 +457,17 @@ function howSheet(): { title: string; body: HTMLElement } {
       const gapMoney = need > 0 ? (c.lifeReserve.need - c.lifeReserve.have) * need : 0;
       const free = v.flow ? v.flow.income - v.flow.spending - v.flow.obligations : 0;
       const mo = free > 0 && gapMoney > 0 ? Math.ceil(gapMoney / free) : null;
+      // D260: наверху «≈ 78 тыс ₸» — это сколько ещё отложить, а в этой карточке стояло «≈ 78 тыс ₸ в месяц» —
+      // сколько уходит. Одно и то же число в двух значениях на одном экране. Теперь связываем явно:
+      // сколько не хватает, сколько остаётся в месяц, сколько из этого выходит месяцев.
       parts.push(stepHead('Деньги на год обычной жизни'), h('div', { class: 'card stack tight' },
         mo !== null
-          ? h('strong', null, `Нынешним темпом — ${mo} ${monthWordRu(mo)}: ${approx(free)} в месяц остаётся после всех трат`)
+          ? h('strong', null, `${mo} ${monthWordRu(mo)} нынешним темпом`)
           : h('strong', null, 'Пока ничего не остаётся после трат — копить не из чего'),
-        mo !== null ? h('p', null, `Это ${mo >= 12 ? 'долго' : 'близко'}. Быстрее — если тратить меньше или получать больше: ниже видно, где уходит крупнее всего.`) : h('p', null, 'Сначала нужно, чтобы после обычных трат что-то оставалось: ниже видно, где уходит крупнее всего.'),
-        h('p', { class: 'muted' }, `Считается со всеми обычными тратами — ${approx(need)} в месяц, — а не только с необходимыми: ступень 5 про то, чтобы не менять образ жизни.`)));
+        mo !== null
+          ? h('p', null, `Не хватает ${approx(gapMoney)}, после всех трат остаётся ${approx(free)} в месяц.`)
+          : h('p', null, 'Сначала нужно, чтобы после обычных трат что-то оставалось: ниже видно, где уходит крупнее всего.'),
+        mo !== null ? h('p', { class: 'muted' }, `Быстрее — если тратить меньше или получать больше: ниже видно, где уходит крупнее всего.`) : null));
       savingsParts();
     }
     if (!c.essentialShare.ok && c.essentialShare.have !== null) parts.push(stepHead('Обязательное — до половины дохода'), h('div', { class: 'card stack tight' },

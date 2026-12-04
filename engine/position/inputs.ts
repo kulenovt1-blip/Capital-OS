@@ -65,8 +65,12 @@ export function suggestLockedAsset(a: Pick<ManualAccount, 'liquidity' | 'assetKi
 /**
  * Спрашивать ли «есть кредит или ипотека на это?»: когда актив становится «жильём / заблокированным» — при добавлении или при смене ответа.
  * Правка уже отвеченного актива вопрос не повторяет, поэтому отдельно хранить «спрашивали» не нужно.
+ *
+ * D260: и не спрашиваем, когда кредит уже выбран в той же форме. Владелец завёл машину, тут же связал её
+ * с кредитом «Машина» — и по кнопке «Сохранить» получил вопрос, ответ на который стоял строкой выше.
  */
-export function shouldAskAboutLoan(prev: { assetKind?: AssetKind } | null, next: { assetKind?: AssetKind }): boolean {
+export function shouldAskAboutLoan(prev: { assetKind?: AssetKind } | null, next: { assetKind?: AssetKind; loanId?: string }): boolean {
+  if (next.loanId) return false;
   return assetChoiceOf(next) === 'locked' && (prev === null || assetChoiceOf(prev) !== 'locked');
 }
 

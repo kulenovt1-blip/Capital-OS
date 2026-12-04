@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { generateInstallmentSchedule, makeInstallment, makeRecurring, obligationStatus, upcomingPayments, validateObligation } from '../../engine/obligations';
+import { closeObligationEarly, generateInstallmentSchedule, makeInstallment, makeRecurring, obligationStatus, upcomingPayments, validateObligation } from '../../engine/obligations';
 import { tenge, tiyn, sum } from '../../engine/money';
+import type { IsoDate } from '../../engine/date';
 import { acc, cat, dataset, exp } from '../support/build';
 
 describe('график рассрочки', () => {
@@ -100,5 +101,28 @@ describe('регулярные платежи и список ближайших
     const bad = makeInstallment({ id: 'x', title: '', owner: 'self', remaining: tenge(10), remainingAsOf: '2026-10-01', payment: tenge(5), firstDate: '2026-10-05' });
     expect(validateObligation(bad)).toContain('Нужно название');
     expect(validateObligation({ ...bad, title: 'ok', schedule: [] })).toContain('Пустой график');
+  });
+});
+
+describe('досрочное погашение (D260)', () => {
+  const base = makeInstallment({ id: 'ob-x', title: 'Ноутбук', owner: 'self', kind: 'installment', remaining: tenge(300_000), remainingAsOf: '2026-01-01' as IsoDate, payment: tenge(50_000), firstDate: '2026-02-10' as IsoDate });
+
+  it('остаток обнуляется, будущие платежи уходят из графика', () => {
+    const c = closeObligationEarly(base, '2026-04-20' as IsoDate);
+    expect(Number(c.remaining)).toBe(0);
+    expect(c.closedAt).toBe('2026-04-20');
+    expect(c.schedule.map((e) => e.date)).toEqual(['2026-02-10', '2026-03-10', '2026-04-10']);
+  });
+
+  it('прошедшие платежи остаются — обязательство выплачено, а не стёрто', () => {
+    const c = closeObligationEarly(base, '2026-04-20' as IsoDate);
+    expect(c.schedule.length).toBeGreaterThan(0);
+    expect(Number(sum(c.schedule.map((e) => e.amount)))).toBe(Number(tenge(150_000)));
+  });
+
+  it('закрытие до первого платежа оставляет пустой график и нулевой остаток', () => {
+    const c = closeObligationEarly(base, '2026-01-15' as IsoDate);
+    expect(c.schedule).toEqual([]);
+    expect(Number(c.remaining)).toBe(0);
   });
 });
