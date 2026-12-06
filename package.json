@@ -1,6 +1,6 @@
 {
   "name": "capital-os",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "private": true,
   "type": "module",
   "description": "Capital OS — личный инструмент для решений о деньгах (PWA, всё на клиенте)",
