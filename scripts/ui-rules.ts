@@ -204,10 +204,11 @@ export function restIsBiggest(): string[] {
   const out: string[] = [];
   const scope = document.querySelector('.sheet') ?? document.querySelector('.screen') ?? document.body;
   for (const chart of scope.querySelectorAll('.viz-area, .viz-list')) {
-    const parts = [...chart.querySelectorAll('.viz-area-cell, .vl-row')].map((p) => {
-      const t = (p as HTMLElement).innerText ?? '';
+    // D261: хвост списка теперь называется «Ещё N категорий» и лежит в summary — следим и за ним
+    const parts = [...chart.querySelectorAll('.viz-area-cell, .vl-row, .vl-tail > summary')].map((p) => {
+      const t = (p as HTMLElement).textContent ?? '';
       const m = t.match(/(\d+)\s*%/);
-      return { rest: /остальн/i.test(t), pct: m ? Number(m[1]) : 0 };
+      return { rest: /остальн|ещё \d+ категор/i.test(t), pct: m ? Number(m[1]) : 0 };
     });
     const rest = parts.find((p) => p.rest);
     if (!rest || !rest.pct) continue;
