@@ -13,6 +13,7 @@
  *  - ничего не считает само: на вход идут уже посчитанные движком значения.
  */
 import { esc, h, rawSvg } from './dom';
+import { plural } from './ui';
 
 const clamp01 = (v: number): number => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);
 const pctText = (v: number): string => `${Math.round(clamp01(v) * 100)} %`;
@@ -129,6 +130,10 @@ export interface AreaItem { label: string; value: number; note?: string; href?: 
 export function areaMap(items: readonly AreaItem[], opts: { height?: number; restLabel?: string } = {}): HTMLElement {
   const all = items.filter((x) => x.value > 0).slice().sort((a, b) => b.value - a.value);
   if (!all.length) return h('div', { class: 'muted' }, 'Нечего показать');
+  // D261: карта вмещает пять плиток, поэтому при десятке категорий «остальное» неизбежно становится
+  // одним из самых больших кусков: у мамы владельца — 37 %. Карта честна только когда категорий мало;
+  // во всех остальных случаях список показывает их все и ничего не прячет.
+  if (all.length > 4) return areaList(all, opts.restLabel ?? 'остальное');
   const H = opts.height ?? 280;
   // плитка ниже 48 px не вмещает строку подписи и мала как цель для пальца (минимум 44),
   // поэтому мелкие сливаются в «остальное»: берём столько плиток, сколько читается и нажимается
@@ -168,21 +173,44 @@ export function areaMap(items: readonly AreaItem[], opts: { height?: number; res
 }
 
 /** Ранжированный список долей: держит сколько угодно категорий, читается на телефоне и не прячет хвост. */
+/**
+ * Ранжированный список долей. Сверху — категории, пока они не покроют почти всё; остальные не исчезают
+ * в безымянном куске, а лежат под раскрывающейся строкой (D261). До этого хвост был тупиком: у владельца
+ * 23 категории и 24 % трат прятались за словом «остальное», и нажать на него было нельзя.
+ */
 function areaList(all: readonly AreaItem[], restLabel: string): HTMLElement {
   const total = all.reduce((a, x) => a + x.value, 0) || 1;
-  const TOP = 8;
-  const head = all.slice(0, TOP);
-  const tailValue = all.slice(TOP).reduce((a, x) => a + x.value, 0);
-  const shown: AreaItem[] = tailValue > 0 ? [...head, { label: `${restLabel} · ${all.length - TOP}`, value: tailValue }] : [...head];
+  const MIN = 5;
+  const MAX = 12;
+  // показываем, пока не набралось 85 % — крупное видно всё, мелочь уходит под раскрытие
+  let cut = all.length;
+  let acc = 0;
+  for (let i = 0; i < all.length; i++) {
+    acc += all[i]!.value;
+    if (i + 1 >= MIN && acc / total >= 0.85) { cut = i + 1; break; }
+  }
+  cut = Math.min(cut, MAX, all.length);
+  const head = all.slice(0, cut);
+  const tail = all.slice(cut);
+  const tailValue = tail.reduce((a, x) => a + x.value, 0);
+  // полосы меряются от самой большой категории, а не от всей суммы: иначе 4 % рядом с 25 % — просто точка,
+  // и сравнить глазом нечего. Доля в процентах всё равно напечатана рядом, так что это не обманывает
+  const top = all[0]?.value ?? 1;
+  const line = (x: AreaItem, i: number): HTMLElement => {
+    const share = x.value / total;
+    const body = [
+      h('span', { class: 'vl-top' }, h('span', { class: 'vl-n' }, x.label), h('span', { class: 'vl-a' }, `${x.note ?? ''}${x.note ? ' · ' : ''}${pctText(share)}`)),
+      h('span', { class: `vl-bar c${i % 5}` }, h('i', { style: `width:${Math.max(2, (x.value / top) * 100).toFixed(1)}%` })),
+    ];
+    return x.href ? h('a', { class: 'vl-row', href: x.href }, ...body) : h('div', { class: 'vl-row' }, ...body);
+  };
   return h('div', { class: 'viz-list' },
-    ...shown.map((x, i) => {
-      const share = x.value / total;
-      const body = [
-        h('span', { class: 'vl-top' }, h('span', { class: 'vl-n' }, x.label), h('span', { class: 'vl-a' }, `${x.note ?? ''}${x.note ? ' · ' : ''}${pctText(share)}`)),
-        h('span', { class: `vl-bar c${i % 5}` }, h('i', { style: `width:${Math.max(1.5, share * 100).toFixed(1)}%` })),
-      ];
-      return x.href ? h('a', { class: 'vl-row', href: x.href }, ...body) : h('div', { class: 'vl-row' }, ...body);
-    }));
+    ...head.map(line),
+    tail.length
+      ? h('details', { class: 'fold vl-tail', 'data-key': 'viz:tail' },
+          h('summary', null, `Ещё ${tail.length} ${plural(tail.length, 'категория', 'категории', 'категорий')} · ${pctText(tailValue / total)}`),
+          h('div', { class: 'viz-list' }, ...tail.map((x, i) => line(x, i + head.length))))
+      : null);
 }
 
 export interface TimelineItem {

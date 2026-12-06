@@ -10,7 +10,7 @@ import { field, h } from '../dom';
 import { act, getState, today } from '../store';
 import { ov } from '../ctx';
 import { catName, categoryRows, type CatRow } from '../blocks';
-import { fmt, fmtDay, fmtShort, row, rows, sub } from '../ui';
+import { fmt, fmtDay, fmtShort, nWord, row, rows, sub } from '../ui';
 import { areaMap, shareBar } from '../viz';
 import { defineSheet, closeSheet, refresh, sheetHref } from '../main';
 
@@ -208,13 +208,25 @@ export function renderBaskets(_rerender: () => void): HTMLElement {
         h('button', { class: 'btn primary wide', type: 'button', onclick: () => void act((s) => ({ ...s, settings: { ...s.settings, classification: confirmGuessedCategories(s.settings.classification) } }), 'Раскладка подтверждена') }, 'Всё верно'),
       ),
     );
-  for (const b of ORDER) {
-    const list = by.get(b) ?? [];
-    root.append(sub(BASKET_LABELS[b]), h('p', { class: 'muted' }, BASKET_HINTS[b]), list.length ? rows(list.map((r) => line(r, b))) : h('p', { class: 'muted' }, 'пусто'));
-  }
+  /**
+   * D261: полка складывается за своим названием. Раньше все категории всех полок лежали развёрнутыми —
+   * «Раскладка трат» выходила в шесть экранов прокрутки, самой длинной в приложении. В свёрнутом виде
+   * у полки видно главное, чего раньше не было видно вовсе: сколько в ней категорий и сколько денег.
+   */
+  const fold = (key: string, title: string, hint: string | null, list: readonly CatRow[], open: boolean): HTMLElement => {
+    const money = list.reduce((a, r) => a + Number(r.total ?? 0), 0);
+    return h('details', { class: 'fold basket-fold', 'data-key': `basket:${key}`, ...(open ? { open: '' } : {}) },
+      h('summary', null,
+        h('span', { class: 'bf-t' }, title),
+        h('span', { class: 'bf-m' }, list.length ? `${nWord(list.length, 'категория', 'категории', 'категорий')} · ${fmt(money as never)}` : 'пусто')),
+      h('div', { class: 'stack' },
+        hint ? h('p', { class: 'muted' }, hint) : null,
+        list.length ? rows(list.map((r) => line(r, key === 'other' || key === 'income' ? undefined : (key as Basket)))) : null));
+  };
+  for (const b of ORDER) root.append(fold(b, BASKET_LABELS[b], BASKET_HINTS[b], by.get(b) ?? [], false));
   const other = by.get('other') ?? [];
-  if (other.length) root.append(sub('Не разложено'), rows(other.map((r) => line(r))));
+  if (other.length) root.append(fold('other', 'Не разложено', null, other, true));
   const incomes = categoryRows(st).filter((r) => r.kind === 'income');
-  if (incomes.length) root.append(sub('Доходы'), h('p', { class: 'muted' }, 'нажми, чтобы переименовать'), rows(incomes.map((r) => line(r))));
+  if (incomes.length) root.append(fold('income', 'Доходы', 'нажми категорию, чтобы переименовать', incomes, false));
   return root;
 }
