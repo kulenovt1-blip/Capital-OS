@@ -70,7 +70,9 @@ export function monthFlow(o: Overview): HTMLElement | null {
   const usual = o.spend.usualMonthly;
   if (income <= 0 || must + usual <= 0) return null;
   const left = Math.max(0, income - must - usual);
-  return h('a', { class: 'card stack', href: '#/baskets' },
+  // D262: вело на «Раскладку трат», а она про категории за всё время — карточка про месяц открывала
+  // статистику за два года. Про месяц отвечает «Портрет»: там тот же вопрос, но настоящими числами.
+  return h('a', { class: 'card stack', href: '#/portrait' },
     h('div', { class: 'viz-head' }, h('strong', null, 'Куда уходит месяц'), h('span', { class: 'muted' }, `доход ${fmtShort(income as never)} ›`)),
     flowBar([
       { label: 'Обязательное', value: must, tone: 'warn', note: fmtShort(must) },

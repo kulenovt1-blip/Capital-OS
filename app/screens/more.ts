@@ -83,7 +83,7 @@ export function renderMore(): HTMLElement {
         // D246: раньше здесь была одна строка «Разметка трат» в экран-меню «Данные», а там — ещё четыре строки.
         // Импорт и бэкап уже плитками выше, поэтому два оставшихся пункта встали сюда прямо.
         row({ title: 'Цели', sub: 'на что копишь и сколько осталось', href: '#/goals' }),
-        isSimpleMode(st.settings) ? null : row({ title: 'Раскладка трат', sub: 'на что уходят деньги по категориям', href: '#/baskets' }),
+        isSimpleMode(st.settings) ? null : row({ title: 'Раскладка трат', sub: 'категории за всё время: куда их отнести', href: '#/baskets' }),
         isSimpleMode(st.settings) ? null : row({ title: 'Разметка подробно', sub: 'типы операций и правила', href: '#/markup' }),
       ),
     ),
